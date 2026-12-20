@@ -96,6 +96,11 @@
             android:foregroundServiceType="microphone" />
 
         <service
+            android:name=".flow.FlowWakeService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <service
             android:name=".overlay.FluentTileService"
             android:exported="true"
             android:icon="@drawable/ic_launcher_foreground"

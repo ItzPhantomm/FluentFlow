@@ -60,6 +60,13 @@ class FlowActionExecutor(
                 message = action.params["message"].orEmpty()
             )
             "copy_text" -> copyToClipboard(action.params["text"].orEmpty())
+            "open_url" -> openUrl(action.params["url"].orEmpty())
+            "battery_status" -> readBattery()
+            "current_time" -> readTime()
+            "current_date" -> readDate()
+            "flip_coin" -> flipCoin()
+            "roll_dice" -> rollDice()
+            "read_clipboard" -> readClipboard()
             "save_note" -> saveNote(action.params["text"].orEmpty())
             "memory_save" -> saveMemory(
                 key = action.params["key"].orEmpty(),
@@ -273,6 +280,47 @@ class FlowActionExecutor(
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Flow", text))
         return FlowExecutionResult(true, "Copied to clipboard", text.take(120), "Copied.")
+    }
+
+    private fun openUrl(url: String): FlowExecutionResult {
+        if (url.isBlank()) return FlowExecutionResult(false, "Open URL", "No URL provided.", "Missing URL.")
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return FlowExecutionResult(true, "Opened website", url, "Opening website.")
+    }
+
+    private fun readBattery(): FlowExecutionResult {
+        val bm = context.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+        val pct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val charging = bm.isCharging
+        val state = if (charging) "charging" else "on battery"
+        return FlowExecutionResult(true, "Battery: $pct%", "Device is $state.", "Battery is at $pct percent, $state.")
+    }
+
+    private fun readTime(): FlowExecutionResult {
+        val t = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+        return FlowExecutionResult(true, t, "Local device time.", "It's $t.")
+    }
+
+    private fun readDate(): FlowExecutionResult {
+        val d = java.text.SimpleDateFormat("EEEE, MMMM d, yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+        return FlowExecutionResult(true, d, "Local device date.", "Today is $d.")
+    }
+
+    private fun flipCoin(): FlowExecutionResult {
+        val side = if (kotlin.random.Random.nextBoolean()) "Heads" else "Tails"
+        return FlowExecutionResult(true, "Coin: $side", "Random coin toss.", "$side.")
+    }
+
+    private fun rollDice(): FlowExecutionResult {
+        val n = kotlin.random.Random.nextInt(1, 7)
+        return FlowExecutionResult(true, "Rolled a $n", "Standard 6-sided die.", "You rolled a $n.")
+    }
+
+    private fun readClipboard(): FlowExecutionResult {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val txt = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
+        return if (txt.isEmpty()) FlowExecutionResult(false, "Clipboard empty", "Nothing copied right now.", "Your clipboard is empty.")
+        else FlowExecutionResult(true, "Clipboard", txt.take(400), "Here's what you copied.")
     }
 
     private fun saveNote(text: String): FlowExecutionResult {

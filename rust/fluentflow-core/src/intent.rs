@@ -129,6 +129,26 @@ fn parse_single(raw: &str) -> Option<ParsedIntent> {
     let stripped = strip_wake_word(text);
     let lower = stripped.to_lowercase();
 
+    // 0. Instant device utilities (check BEFORE memory_get so "what's my battery" never hits memory!)
+    if lower.contains("battery level") || lower.contains("battery percentage") || lower == "battery" || lower.contains("how much battery") || lower.contains("what's my battery") || lower.contains("what is my battery") {
+        return Some(make_intent("battery_status", &[], false, "Checking battery.".into()));
+    }
+    if matches!(lower.as_str(), "what time is it" | "what's the time" | "current time" | "time now" | "tell me the time") {
+        return Some(make_intent("current_time", &[], false, "Checking the time.".into()));
+    }
+    if matches!(lower.as_str(), "what is the date" | "what's the date" | "what is today's date" | "what's today's date" | "today's date" | "current date") {
+        return Some(make_intent("current_date", &[], false, "Checking today's date.".into()));
+    }
+    if matches!(lower.as_str(), "flip a coin" | "flip coin" | "toss a coin") {
+        return Some(make_intent("flip_coin", &[], false, "Flipping a coin.".into()));
+    }
+    if matches!(lower.as_str(), "roll a dice" | "roll dice" | "roll a die" | "roll die") {
+        return Some(make_intent("roll_dice", &[], false, "Rolling a die.".into()));
+    }
+    if lower.contains("read clipboard") || lower.contains("what did i copy") || lower.contains("what's in my clipboard") || lower.contains("show clipboard") {
+        return Some(make_intent("read_clipboard", &[], false, "Reading clipboard.".into()));
+    }
+
     // 1. Memory commands
     if matches!(
         lower.as_str(),
@@ -430,22 +450,58 @@ fn parse_single(raw: &str) -> Option<ParsedIntent> {
         }
     }
 
-    // 13. Open app (last so "open wifi settings" etc. win above)
-    if let Some(app) = strip_prefix_ci(stripped, "open ")
+    // 13. Open app or URL (last so "open wifi settings" etc. win above)
+    if let Some(raw_app) = strip_prefix_ci(stripped, "open ")
         .or_else(|| strip_prefix_ci(stripped, "launch "))
         .or_else(|| strip_prefix_ci(stripped, "start app "))
+        .or_else(|| strip_prefix_ci(stripped, "go to "))
     {
+        let app = raw_app.trim();
         if !app.is_empty() && app.split_whitespace().count() <= 4 {
+            // URL detection ("open github.com")
+            if app.contains('.') && !app.contains(' ') {
+                let url = if app.starts_with("http://") || app.starts_with("https://") {
+                    app.to_string()
+                } else {
+                    format!("https://{app}")
+                };
+                return Some(make_intent(
+                    "open_url",
+                    &[("url", url)],
+                    false,
+                    format!("Opening {app}."),
+                ));
+            }
+            let normalized = normalize_app_alias(app);
             return Some(make_intent(
                 "open_app",
-                &[("target", app.to_string())],
+                &[("target", normalized.clone())],
                 false,
-                format!("Opening {app}."),
+                format!("Opening {normalized}."),
             ));
         }
     }
 
     None
+}
+
+fn normalize_app_alias(raw: &str) -> String {
+    let l = raw.trim().to_lowercase();
+    match l.as_str() {
+        "you too" | "you to" | "you tube" | "u tube" | "utube" | "youtube" => "YouTube".into(),
+        "whats app" | "what's app" | "whatsapp" | "watsapp" => "WhatsApp".into(),
+        "turmux" | "ter mux" | "termux" | "term x" | "termix" => "Termux".into(),
+        "dis cord" | "discord" | "this cord" => "Discord".into(),
+        "spot if i" | "spotify" | "spot if y" => "Spotify".into(),
+        "insta gram" | "instagram" | "insta" => "Instagram".into(),
+        "face book" | "facebook" => "Facebook".into(),
+        "tele gram" | "telegram" => "Telegram".into(),
+        "tik tok" | "tiktok" => "TikTok".into(),
+        "git hub" | "github" => "GitHub".into(),
+        "g mail" | "gmail" => "Gmail".into(),
+        "chorme" | "crowm" | "chrome" => "Chrome".into(),
+        _ => raw.trim().to_string(),
+    }
 }
 
 fn strip_wake_word(text: &str) -> &str {

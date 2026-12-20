@@ -29,7 +29,11 @@ data class FlowPrefs(
     val nvidiaModel: String = "meta/llama-3.3-70b-instruct",
     val customBaseUrl: String = "",
     val customApiKey: String = "",
-    val customModel: String = "gpt-4o-mini"
+    val customModel: String = "gpt-4o-mini",
+    val wakeWordEnabled: Boolean = false,
+    val wakeKeyword: String = "Hey Flow",
+    val voiceMatchStrictness: String = "balanced", // strict | balanced | relaxed
+    val voiceprintCount: Int = 0
 )
 
 data class FlowMessage(

@@ -21,6 +21,8 @@
 - [FlowOverlayActivity.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/flow/FlowOverlayActivity.kt): Translucent bottom-sheet overlay (pill long-press & optional `ACTION_ASSIST`)
 - [FlowScreen.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/ui/screens/FlowScreen.kt): Dedicated Flow tab UI and separate Flow Settings sheet (muted TTS by default)
 - [FlowSpeaker.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/flow/FlowSpeaker.kt): Optional Android TTS wrapper
+- [FlowWakeService.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/flow/FlowWakeService.kt): Optional custom wake-word foreground service ("Hey Flow")
+- [VoiceprintMatcher.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/flow/VoiceprintMatcher.kt): Zero-download 16-dim spectral voiceprint enrollment & multi-accent cosine verification
 
 ## Android Speech & Native Code
 - [whisper_jni.cpp](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/cpp/whisper_jni.cpp): On-device whisper.cpp 1.9.6-dev JNI wrapper

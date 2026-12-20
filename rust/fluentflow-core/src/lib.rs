@@ -287,5 +287,19 @@ mod tests {
 
         let chat = parse_intent_batch("explain why my rust borrow checker is angry");
         assert!(!chat.matched);
+
+        let yt = parse_intent_batch("open you too");
+        assert!(yt.matched);
+        assert_eq!(yt.actions[0].action, "open_app");
+        assert_eq!(yt.actions[0].params.get("target").map(String::as_str), Some("YouTube"));
+
+        let url = parse_intent_batch("open github.com");
+        assert!(url.matched);
+        assert_eq!(url.actions[0].action, "open_url");
+        assert_eq!(url.actions[0].params.get("url").map(String::as_str), Some("https://github.com"));
+
+        let bat = parse_intent_batch("what's my battery");
+        assert!(bat.matched);
+        assert_eq!(bat.actions[0].action, "battery_status");
     }
 }

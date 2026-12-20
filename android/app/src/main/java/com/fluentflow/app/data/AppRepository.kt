@@ -308,7 +308,11 @@ class AppRepository(context: Context) {
         nvidiaModel = store.getString("flow_nvidia_model", "meta/llama-3.3-70b-instruct") ?: "meta/llama-3.3-70b-instruct",
         customBaseUrl = store.getString("flow_custom_url", "") ?: "",
         customApiKey = store.getString("flow_custom_key", "") ?: "",
-        customModel = store.getString("flow_custom_model", "gpt-4o-mini") ?: "gpt-4o-mini"
+        customModel = store.getString("flow_custom_model", "gpt-4o-mini") ?: "gpt-4o-mini",
+        wakeWordEnabled = store.getBoolean("flow_wake_enabled", false),
+        wakeKeyword = store.getString("flow_wake_keyword", "Hey Flow") ?: "Hey Flow",
+        voiceMatchStrictness = store.getString("flow_voice_strictness", "balanced") ?: "balanced",
+        voiceprintCount = loadVoiceprints().size
     )
 
     fun saveFlowPrefs(p: FlowPrefs) {
@@ -324,6 +328,20 @@ class AppRepository(context: Context) {
             .putString("flow_custom_url", p.customBaseUrl)
             .putString("flow_custom_key", p.customApiKey)
             .putString("flow_custom_model", p.customModel)
+            .putBoolean("flow_wake_enabled", p.wakeWordEnabled)
+            .putString("flow_wake_keyword", p.wakeKeyword)
+            .putString("flow_voice_strictness", p.voiceMatchStrictness)
+            .apply()
+    }
+
+    fun loadVoiceprints(): List<FloatArray> {
+        val raw = store.getString("flow_voiceprints", null) ?: return emptyList()
+        return com.fluentflow.app.flow.VoiceprintMatcher.decodeSamples(raw)
+    }
+
+    fun saveVoiceprints(samples: List<FloatArray>) {
+        store.edit()
+            .putString("flow_voiceprints", com.fluentflow.app.flow.VoiceprintMatcher.encodeSamples(samples))
             .apply()
     }
 

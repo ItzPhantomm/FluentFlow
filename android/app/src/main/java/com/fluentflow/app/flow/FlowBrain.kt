@@ -144,7 +144,7 @@ class FlowBrain(
     ): Pair<Boolean, String> {
         val startNs = System.nanoTime()
         val res = ask(
-            userText = "Reply with exact JSON: {\"reply\":\"OK\",\"actions\":[]}",
+            userText = "Say OK.",
             flowPrefs = flowPrefs,
             appPrefs = appPrefs,
             installedModels = installedModels,
@@ -191,8 +191,13 @@ class FlowBrain(
         val resp = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
         conn.disconnect()
         if (code !in 200..299) {
-            val msg = runCatching { JSONObject(resp).optJSONObject("error")?.optString("message") }.getOrNull()
-            error(msg?.ifBlank { null } ?: "HTTP $code")
+            val msg = runCatching {
+                val jo = JSONObject(resp)
+                jo.optJSONObject("error")?.optString("message")?.ifBlank { null }
+                    ?: jo.optString("detail").ifBlank { null }
+                    ?: jo.optString("message").ifBlank { null }
+            }.getOrNull()
+            error(msg ?: "HTTP $code: ${resp.take(180)}")
         }
         return JSONObject(resp)
             .getJSONArray("choices")
@@ -208,7 +213,7 @@ class FlowBrain(
         userContent: String
     ): String {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
-        val body = JSONObject()
+        val primaryBody = JSONObject()
             .put(
                 "system_instruction",
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
@@ -221,26 +226,47 @@ class FlowBrain(
                         .put("parts", JSONArray().put(JSONObject().put("text", userContent)))
                 )
             )
-            .put("generationConfig", JSONObject().put("temperature", 0.25).put("responseMimeType", "application/json"))
+            .put("generationConfig", JSONObject().put("temperature", 0.25))
             .toString()
 
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 10_000
-            readTimeout = 30_000
-            doOutput = true
-            setRequestProperty("User-Agent", "FluentFlow/3.1 (Android)")
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("Content-Type", "application/json")
+        fun send(payload: String): Pair<Int, String> {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10_000
+                readTimeout = 30_000
+                doOutput = true
+                setRequestProperty("User-Agent", "FluentFlow/3.2 (Android)")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Content-Type", "application/json")
+            }
+            conn.outputStream.use { it.write(payload.toByteArray()) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val resp = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+            return code to resp
         }
-        conn.outputStream.use { it.write(body.toByteArray()) }
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val resp = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        conn.disconnect()
+
+        var (code, resp) = send(primaryBody)
+        // Fallback for Gemini models that reject system_instruction with HTTP 400.
+        if (code == 400) {
+            val fallbackBody = JSONObject()
+                .put(
+                    "contents",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("role", "user")
+                            .put("parts", JSONArray().put(JSONObject().put("text", "$systemPrompt\n\nUser: $userContent")))
+                    )
+                )
+                .toString()
+            val retry = send(fallbackBody)
+            code = retry.first
+            resp = retry.second
+        }
         if (code !in 200..299) {
             val msg = runCatching { JSONObject(resp).optJSONObject("error")?.optString("message") }.getOrNull()
-            error(msg?.ifBlank { null } ?: "Gemini HTTP $code")
+            error(msg?.ifBlank { null } ?: "Gemini HTTP $code: ${resp.take(180)}")
         }
         return JSONObject(resp)
             .getJSONArray("candidates")

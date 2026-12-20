@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -84,16 +85,23 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.fluentflow.app.core.ModelEntry
+import com.fluentflow.app.data.AppRepository
 import com.fluentflow.app.flow.FlowAction
 import com.fluentflow.app.flow.FlowMemoryItem
 import com.fluentflow.app.flow.FlowMessage
 import com.fluentflow.app.flow.FlowPrefs
+import com.fluentflow.app.flow.FlowWakeService
+import com.fluentflow.app.flow.VoiceprintMatcher
 import com.fluentflow.app.model.DownloadProgress
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -126,7 +134,13 @@ fun FlowScreen(
     var input by remember { mutableStateOf("") }
     var attachScreen by remember { mutableStateOf(false) }
     var showFlowSettings by remember { mutableStateOf(false) }
+    var showFlowBoot by remember { mutableStateOf(!compactMode) }
     val listState = rememberLazyListState()
+
+    if (showFlowBoot) {
+        FlowBootIntro(onFinished = { showFlowBoot = false })
+        return
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -576,6 +590,12 @@ private fun FlowSettingsSheet(
 ) {
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val ctx = LocalContext.current
+    val repo = remember { AppRepository(ctx) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var enrolling by remember { mutableStateOf(false) }
+    var enrollStatus by remember { mutableStateOf("") }
+    var sampleCount by remember { mutableStateOf(repo.loadVoiceprints().size) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -762,7 +782,7 @@ private fun FlowSettingsSheet(
                                         }
                                     }
                                 }
-                                if (isDl && downloadState != null) {
+                                if (isDl) {
                                     LinearProgressIndicator(progress = { downloadState.fraction }, modifier = Modifier.fillMaxWidth())
                                 }
                                 if (downloadState?.modelId == model.id && downloadState.error != null) {
@@ -852,6 +872,112 @@ private fun FlowSettingsSheet(
             Text("Set Flow as Default Digital Assistant (Optional)")
         }
 
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Wake Word & Voice Match", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Say your keyword to summon Flow over any app.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = flowPrefs.wakeWordEnabled,
+                        onCheckedChange = { enable ->
+                            onChange(flowPrefs.copy(wakeWordEnabled = enable))
+                            if (enable) FlowWakeService.start(ctx) else FlowWakeService.stop(ctx)
+                        }
+                    )
+                }
+                OutlinedTextField(
+                    value = flowPrefs.wakeKeyword,
+                    onValueChange = { onChange(flowPrefs.copy(wakeKeyword = it)) },
+                    label = { Text("Custom wake keyword") },
+                    placeholder = { Text("Hey Flow") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    "Voiceprint samples: $sampleCount saved (enroll 3–5 across accents)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            enrolling = true
+                            enrollStatus = "Speak \"${flowPrefs.wakeKeyword.ifBlank { "Hey Flow" }}\" now…"
+                            scope.launch {
+                                val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    VoiceprintMatcher.recordSample(1_600)
+                                }
+                                enrolling = false
+                                res.onSuccess { vec ->
+                                    val updated = repo.loadVoiceprints() + vec
+                                    repo.saveVoiceprints(updated)
+                                    sampleCount = updated.size
+                                    onChange(flowPrefs.copy(voiceprintCount = updated.size))
+                                    enrollStatus = "✓ Saved sample #$sampleCount"
+                                }.onFailure { err ->
+                                    enrollStatus = "✗ ${err.message}"
+                                }
+                            }
+                        },
+                        enabled = !enrolling,
+                        shape = RoundedCornerShape(99.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (enrolling) "Listening…" else "Record sample")
+                    }
+                    if (sampleCount > 0) {
+                        OutlinedButton(
+                            onClick = {
+                                repo.saveVoiceprints(emptyList())
+                                sampleCount = 0
+                                onChange(flowPrefs.copy(voiceprintCount = 0))
+                                enrollStatus = "Cleared enrolled voice samples."
+                            },
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Text("Clear")
+                        }
+                    }
+                }
+                if (enrollStatus.isNotBlank()) {
+                    Text(
+                        enrollStatus,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (enrollStatus.startsWith("✗")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("strict" to "Strict", "balanced" to "Balanced", "relaxed" to "Relaxed").forEach { (id, label) ->
+                        FilterChip(
+                            selected = flowPrefs.voiceMatchStrictness == id,
+                            onClick = { onChange(flowPrefs.copy(voiceMatchStrictness = id)) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        }
+
         if (memories.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Local Memory (${memories.size})", style = MaterialTheme.typography.titleSmall)
@@ -878,5 +1004,89 @@ private fun FlowSettingsSheet(
         }
 
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * Minimal, GPU-accelerated ~480ms boot animation when entering the Flow assistant section.
+ * Matches StartupSplash.kt's exact visual language (spring scale + sweeping cyan arc + wordmark dissolve).
+ */
+@Composable
+private fun FlowBootIntro(onFinished: () -> Unit) {
+    val scale = remember { Animatable(0.76f) }
+    val alpha = remember { Animatable(0f) }
+    val arcSweep = remember { Animatable(0f) }
+    val textAlpha = remember { Animatable(0f) }
+    val containerAlpha = remember { Animatable(1f) }
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+
+    LaunchedEffect(Unit) {
+        launch { alpha.animateTo(1f, tween(160, easing = FastOutSlowInEasing)) }
+        launch { scale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)) }
+        launch {
+            delay(50)
+            arcSweep.animateTo(360f, tween(300, easing = FastOutSlowInEasing))
+        }
+        launch {
+            delay(110)
+            textAlpha.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+        }
+        delay(380)
+        containerAlpha.animateTo(0f, tween(140, easing = FastOutSlowInEasing))
+        onFinished()
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { this.alpha = containerAlpha.value },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(
+                modifier = Modifier
+                    .size(92.dp)
+                    .graphicsLayer {
+                        scaleX = scale.value
+                        scaleY = scale.value
+                        this.alpha = alpha.value
+                    }
+            ) {
+                val r = size.minDimension / 2f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(primary.copy(alpha = 0.34f), tertiary.copy(alpha = 0.12f), Color.Transparent)
+                    ),
+                    radius = r
+                )
+                drawCircle(
+                    brush = Brush.linearGradient(listOf(primary, tertiary)),
+                    radius = r * 0.52f
+                )
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(Color.Transparent, tertiary, Color.White, primary)),
+                    startAngle = -90f,
+                    sweepAngle = arcSweep.value,
+                    useCenter = false,
+                    style = Stroke(width = 6f, cap = StrokeCap.Round)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Flow",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
+                ),
+                modifier = Modifier.graphicsLayer { this.alpha = textAlpha.value }
+            )
+            Text(
+                "Ready",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.graphicsLayer { this.alpha = textAlpha.value }
+            )
+        }
     }
 }
