@@ -51,6 +51,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.fluentflow.app.audio.CloudWhisperController
+import com.fluentflow.app.audio.RemoteSttProvider
 import com.fluentflow.app.audio.SpeechController
 import com.fluentflow.app.audio.WhisperController
 import com.fluentflow.app.core.DictTerm
@@ -285,10 +287,26 @@ private fun FluentFlowRoot() {
         )
     }
 
+    val cloudStt = remember {
+        CloudWhisperController(
+            context = context,
+            onPartial = { partial -> status = partial },
+            onFinal = { finalText ->
+                rawText = finalText
+                status = ""
+                runActiveModelPolish(finalText)
+            },
+            onAmplitude = { amplitude = it },
+            onState = { listening = it },
+            onError = { status = it }
+        )
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             speech.stop()
             whisper.release()
+            cloudStt.stop()
         }
     }
 
@@ -331,24 +349,55 @@ private fun FluentFlowRoot() {
     }
 
     fun startActiveSpeech() {
-        val useWhisper = prefs.speechEngine == "whisper"
-        if (useWhisper) {
-            val sttModel = models.find { it.id == prefs.activeWhisperModelId && it.category == "stt" }
-            val file = sttModel?.let { installer.modelFile(it) }
-            if (sttModel != null && file != null && installer.isInstalled(sttModel)) {
-                whisper.start(file, prefs.pauseSeconds, prefs.speechLanguage)
-                return
-            } else {
-                status = "Install a Whisper model in Models first (using Android STT)."
+        when (prefs.speechEngine) {
+            "vps" -> {
+                cloudStt.start(
+                    provider = RemoteSttProvider.VPS,
+                    endpointUrl = prefs.vpsEndpointUrl,
+                    apiKey = "",
+                    pauseSeconds = prefs.pauseSeconds,
+                    languageTag = prefs.speechLanguage
+                )
+            }
+            "cloudflare" -> {
+                cloudStt.start(
+                    provider = RemoteSttProvider.CLOUDFLARE,
+                    endpointUrl = prefs.cloudflareWorkerUrl,
+                    apiKey = "",
+                    pauseSeconds = prefs.pauseSeconds,
+                    languageTag = prefs.speechLanguage
+                )
+            }
+            "groq" -> {
+                cloudStt.start(
+                    provider = RemoteSttProvider.GROQ,
+                    endpointUrl = "",
+                    apiKey = prefs.groqApiKey,
+                    pauseSeconds = prefs.pauseSeconds,
+                    languageTag = prefs.speechLanguage
+                )
+            }
+            "whisper" -> {
+                val sttModel = models.find { it.id == prefs.activeWhisperModelId && it.category == "stt" }
+                val file = sttModel?.let { installer.modelFile(it) }
+                if (sttModel != null && file != null && installer.isInstalled(sttModel)) {
+                    whisper.start(file, prefs.pauseSeconds, prefs.speechLanguage)
+                } else {
+                    status = "Install a Whisper model in Models first (falling back to Android STT)."
+                    speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms.map { it.replacement })
+                }
+            }
+            else -> {
+                speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms.map { it.replacement })
             }
         }
-        speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms.map { it.replacement })
     }
 
     fun toggleMic() {
         if (listening) {
             speech.stop()
             whisper.stop()
+            cloudStt.stop()
             status = ""
             return
         }
@@ -454,6 +503,9 @@ private fun FluentFlowRoot() {
     }
 
     val activeLabel = when {
+        prefs.speechEngine == "vps" -> "VPS Whisper"
+        prefs.speechEngine == "cloudflare" -> "Cloudflare"
+        prefs.speechEngine == "groq" -> "Groq Turbo"
         prefs.speechEngine == "whisper" && installedIds.contains(prefs.activeWhisperModelId) -> "Whisper Local"
         !prefs.unifiedPipeline -> if (NativeBridge.isNativeLoaded) "Rust v${NativeBridge.engineVersion()}" else "Local"
         installedIds.contains(prefs.activeModelId) && prefs.activeModelId != "fluentflow-rust-fast" -> "Unified AI"

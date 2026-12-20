@@ -31,8 +31,11 @@ data class AppPrefs(
     val onboardingDone: Boolean = false,
     val githubRepo: String = "",
     val unifiedPipeline: Boolean = false,
-    val speechEngine: String = "android",
-    val activeWhisperModelId: String = "whisper-base-en-q5"
+    val speechEngine: String = "vps",
+    val activeWhisperModelId: String = "whisper-base-en-q5",
+    val vpsEndpointUrl: String = "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe",
+    val cloudflareWorkerUrl: String = "",
+    val groqApiKey: String = ""
 )
 
 class AppRepository(context: Context) {
@@ -54,8 +57,12 @@ class AppRepository(context: Context) {
         onboardingDone = store.getBoolean("onboarding_done", false),
         githubRepo = store.getString("github_repo", "") ?: "",
         unifiedPipeline = store.getBoolean("unified_pipeline", false),
-        speechEngine = store.getString("speech_engine", "android") ?: "android",
-        activeWhisperModelId = store.getString("whisper_model_id", "whisper-base-en-q5") ?: "whisper-base-en-q5"
+        speechEngine = store.getString("speech_engine", "vps") ?: "vps",
+        activeWhisperModelId = store.getString("whisper_model_id", "whisper-base-en-q5") ?: "whisper-base-en-q5",
+        vpsEndpointUrl = store.getString("vps_endpoint", "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe")
+            ?: "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe",
+        cloudflareWorkerUrl = store.getString("cf_worker_url", "") ?: "",
+        groqApiKey = store.getString("groq_api_key", "") ?: ""
     )
 
     fun savePrefs(prefs: AppPrefs) {
@@ -77,6 +84,9 @@ class AppRepository(context: Context) {
             .putBoolean("unified_pipeline", prefs.unifiedPipeline)
             .putString("speech_engine", prefs.speechEngine)
             .putString("whisper_model_id", prefs.activeWhisperModelId)
+            .putString("vps_endpoint", prefs.vpsEndpointUrl)
+            .putString("cf_worker_url", prefs.cloudflareWorkerUrl)
+            .putString("groq_api_key", prefs.groqApiKey)
             .apply()
     }
 

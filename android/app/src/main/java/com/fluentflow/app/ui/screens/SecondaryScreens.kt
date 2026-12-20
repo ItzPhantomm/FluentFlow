@@ -390,25 +390,69 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(10.dp))
             Text("Speech-to-Text Engine", style = MaterialTheme.typography.titleMedium)
+            val engineSummary = when (prefs.speechEngine) {
+                "vps" -> "VPS Whisper (Default) · Zero retention, fast small.en model, CPU-capped."
+                "whisper" -> "Local Whisper · 100% on-device whisper.cpp (no internet needed)."
+                "cloudflare" -> "Cloudflare Workers AI · Edge Whisper with built-in rate limiting."
+                "groq" -> "Groq Whisper Large-v3 Turbo · Ultra-fast (~200ms), requires your API key."
+                else -> "Android STT · System recognizer with dictionary biasing."
+            }
             Text(
-                if (prefs.speechEngine == "whisper")
-                    "Local Whisper active — records 16kHz audio and transcribes 100% offline via whisper.cpp."
-                else
-                    "Android STT active — ultra-fast system recognizer with dictionary biasing.",
+                engineSummary,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = prefs.speechEngine != "whisper",
-                    onClick = { onPrefsChange(prefs.copy(speechEngine = "android")) },
-                    label = { Text("Android STT") }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "vps" to "VPS (Default)",
+                    "whisper" to "Local Whisper",
+                    "cloudflare" to "Cloudflare",
+                    "groq" to "Groq",
+                    "android" to "Android STT"
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = prefs.speechEngine == id,
+                        onClick = { onPrefsChange(prefs.copy(speechEngine = id)) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            AnimatedVisibility(visible = prefs.speechEngine == "vps") {
+                OutlinedTextField(
+                    value = prefs.vpsEndpointUrl,
+                    onValueChange = { onPrefsChange(prefs.copy(vpsEndpointUrl = it)) },
+                    label = { Text("VPS transcribe endpoint (zero retention)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    shape = RoundedCornerShape(14.dp)
                 )
-                FilterChip(
-                    selected = prefs.speechEngine == "whisper",
-                    onClick = { onPrefsChange(prefs.copy(speechEngine = "whisper")) },
-                    label = { Text("Local Whisper") }
+            }
+            AnimatedVisibility(visible = prefs.speechEngine == "cloudflare") {
+                OutlinedTextField(
+                    value = prefs.cloudflareWorkerUrl,
+                    onValueChange = { onPrefsChange(prefs.copy(cloudflareWorkerUrl = it)) },
+                    label = { Text("Cloudflare Worker URL (/transcribe)") },
+                    placeholder = { Text("https://your-worker.workers.dev/transcribe") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    shape = RoundedCornerShape(14.dp)
+                )
+            }
+            AnimatedVisibility(visible = prefs.speechEngine == "groq") {
+                OutlinedTextField(
+                    value = prefs.groqApiKey,
+                    onValueChange = { onPrefsChange(prefs.copy(groqApiKey = it)) },
+                    label = { Text("Groq API key (whisper-large-v3-turbo)") },
+                    placeholder = { Text("gsk_...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    shape = RoundedCornerShape(14.dp)
                 )
             }
             Spacer(Modifier.height(10.dp))
