@@ -389,6 +389,29 @@ fun SettingsScreen(
                 }
             }
             Spacer(Modifier.height(10.dp))
+            Text("Speech-to-Text Engine", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (prefs.speechEngine == "whisper")
+                    "Local Whisper active — records 16kHz audio and transcribes 100% offline via whisper.cpp."
+                else
+                    "Android STT active — ultra-fast system recognizer with dictionary biasing.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = prefs.speechEngine != "whisper",
+                    onClick = { onPrefsChange(prefs.copy(speechEngine = "android")) },
+                    label = { Text("Android STT") }
+                )
+                FilterChip(
+                    selected = prefs.speechEngine == "whisper",
+                    onClick = { onPrefsChange(prefs.copy(speechEngine = "whisper")) },
+                    label = { Text("Local Whisper") }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -424,9 +447,11 @@ fun SettingsScreen(
         }
 
         items(visibleModels, key = { it.id }) { model ->
-            val selected = prefs.activeModelId == model.id
             val isBuiltIn = model.id == "fluentflow-rust-fast"
             val isTextAi = model.category == "text"
+            val isStt = model.category == "stt"
+            val selected = if (isStt) prefs.activeWhisperModelId == model.id else prefs.activeModelId == model.id
+            val selectable = installedIds.contains(model.id) && (isBuiltIn || isTextAi || isStt)
             val installed = installedIds.contains(model.id)
             val isDownloading = downloadState?.modelId == model.id && downloadState.error == null && !downloadState.done
             val diskMb = installedSizes[model.id] ?: 0L
@@ -439,7 +464,12 @@ fun SettingsScreen(
 
             Card(
                 modifier = Modifier.animateItem(),
-                onClick = { if (installed && (isBuiltIn || isTextAi)) onPrefsChange(prefs.copy(activeModelId = model.id)) },
+                onClick = {
+                    if (selectable) {
+                        if (isStt) onPrefsChange(prefs.copy(activeWhisperModelId = model.id, speechEngine = "whisper"))
+                        else onPrefsChange(prefs.copy(activeModelId = model.id))
+                    }
+                },
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(
                     containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
@@ -453,8 +483,13 @@ fun SettingsScreen(
                     ) {
                         RadioButton(
                             selected = selected,
-                            enabled = installed && (isBuiltIn || isTextAi),
-                            onClick = { if (installed && (isBuiltIn || isTextAi)) onPrefsChange(prefs.copy(activeModelId = model.id)) }
+                            enabled = selectable,
+                            onClick = {
+                                if (selectable) {
+                                    if (isStt) onPrefsChange(prefs.copy(activeWhisperModelId = model.id, speechEngine = "whisper"))
+                                    else onPrefsChange(prefs.copy(activeModelId = model.id))
+                                }
+                            }
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(model.displayName, style = MaterialTheme.typography.titleMedium)

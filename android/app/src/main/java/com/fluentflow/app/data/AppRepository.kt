@@ -30,7 +30,9 @@ data class AppPrefs(
     val speechLanguage: String = "auto",
     val onboardingDone: Boolean = false,
     val githubRepo: String = "",
-    val unifiedPipeline: Boolean = false
+    val unifiedPipeline: Boolean = false,
+    val speechEngine: String = "android",
+    val activeWhisperModelId: String = "whisper-base-en-q5"
 )
 
 class AppRepository(context: Context) {
@@ -51,7 +53,9 @@ class AppRepository(context: Context) {
         speechLanguage = store.getString("speech_lang", "auto") ?: "auto",
         onboardingDone = store.getBoolean("onboarding_done", false),
         githubRepo = store.getString("github_repo", "") ?: "",
-        unifiedPipeline = store.getBoolean("unified_pipeline", false)
+        unifiedPipeline = store.getBoolean("unified_pipeline", false),
+        speechEngine = store.getString("speech_engine", "android") ?: "android",
+        activeWhisperModelId = store.getString("whisper_model_id", "whisper-base-en-q5") ?: "whisper-base-en-q5"
     )
 
     fun savePrefs(prefs: AppPrefs) {
@@ -71,6 +75,8 @@ class AppRepository(context: Context) {
             .putBoolean("onboarding_done", prefs.onboardingDone)
             .putString("github_repo", prefs.githubRepo)
             .putBoolean("unified_pipeline", prefs.unifiedPipeline)
+            .putString("speech_engine", prefs.speechEngine)
+            .putString("whisper_model_id", prefs.activeWhisperModelId)
             .apply()
     }
 

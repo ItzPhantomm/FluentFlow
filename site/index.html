@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentFlow — Fast Offline AI Dictation for Android</title>
-  <meta name="description" content="Download FluentFlow v1.8.0 APK. Built-in FluentFlow Voice Keyboard (direct Termux typing), upgraded speech biasing & overlap dedup for fast speech and heavy accents." />
+  <meta name="description" content="Download FluentFlow v1.9.0 APK. Native whisper.cpp (2.9 MB arm64-v8a) local voice-to-text, engine toggle, Markdown changelog renderer, and auto update check on startup." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
     :root { --bg:#f6f8fc; --surface:#ffffff; --surface-alt:#ebf1fb; --text:#101828; --muted:#475467; --primary:#1b6ef3; --primary-hover:#1558c4; --accent:#00b4d8; --border:#dce4f0; --pill-bg:#dceaff; --pill-text:#0b3c8f; --shadow:0 12px 36px rgba(16,24,40,0.08); }
@@ -47,7 +47,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v1.8.0 · Latest</span>
+      <span class="badge">v1.9.0 · Latest</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -58,37 +58,38 @@
           </g>
         </svg>
       </div>
-      <h1>Direct typing in Termux.<br/>Sharper dictation for fast speech.</h1>
-      <p class="lead">Built-in <strong>FluentFlow Voice Keyboard</strong> (IME) commits text straight into Termux &amp; SSH terminals, plus upgraded dictionary-biased speech recognition with overlap deduplication.</p>
+      <h1>True offline Whisper.<br/>Insanely fast. Zero cloud.</h1>
+      <p class="lead">Bundled native <strong>whisper.cpp</strong> (only <strong>2.9 MB</strong> for <code>arm64-v8a</code>) with a clean <strong>Android STT / Local Whisper</strong> toggle, rendered Markdown changelogs, and auto-update check on startup.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v1.8.0.apk" download="FluentFlow-v1.8.0.apk">
+        <a class="cta" href="/FluentFlow-v1.9.0.apk" download="FluentFlow-v1.9.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          Download APK (38M)
+          Download APK (40M)
         </a>
         <a class="gh-link" href="https://github.com/ItzPhantomm/FluentFlow" target="_blank" rel="noopener">View source &amp; releases on GitHub →</a>
       </div>
       <div class="meta-row">
-        <span>Android 8.0+</span><span>·</span><span>ARM64 / ARMv7 / x86_64</span><span>·</span><span>Apache-2.0</span>
+        <span>Android 8.0+</span><span>·</span><span>ARM64 Native Whisper</span><span>·</span><span>Apache-2.0</span>
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v1.8.0</h2>
+      <h2>What's new in v1.9.0</h2>
       <ul class="notes">
-        <li><strong>Built-in FluentFlow Voice Keyboard (Fixes Termux!):</strong> Uses Android's <code>InputConnection.commitText()</code> to type polished text <em>directly</em> into Termux, SSH clients, and any canvas terminal where Accessibility is blocked. Enable it via <strong>Models → Enable Voice Keyboard</strong>.</li>
-        <li><strong>Much Better Fast Speech &amp; Accent Handling:</strong> Longer silence end-point windows (<code>4.0s</code> complete / <code>3.0s</code> possible) prevent mid-sentence chopping.</li>
-        <li><strong>Vocabulary Biasing + Smarter Scoring:</strong> Feeds your Dictionary terms into Android 13+ <code>EXTRA_BIASING_STRINGS</code>, requests <code>MAX_RESULTS = 5</code>, and boosts candidates matching your custom vocabulary.</li>
-        <li><strong>Boundary Overlap Deduplication:</strong> Eliminates repeated words when stitching multi-pause segments together.</li>
+        <li><strong>Real Local Whisper Engine (2.9 MB <code>libwhisper_jni.so</code>):</strong> Compiled from <code>whisper.cpp 1.9.6-dev</code> with ARM FMA optimization. Records 16kHz PCM16 audio and transcribes 100% offline using your downloaded <strong>Whisper Tiny/Base/Small EN Q5</strong> model.</li>
+        <li><strong>Speech Engine Selector:</strong> Toggle cleanly between <strong>Android STT</strong> and <strong>Local Whisper</strong> right inside <strong>Models &amp; System</strong>.</li>
+        <li><strong>Rendered Markdown Changelogs:</strong> Update popup now renders headings, bold text, bullets, and inline code pills cleanly — plus balanced <strong>GitHub</strong> and <strong>Dismiss</strong> buttons.</li>
+        <li><strong>Auto Update Check on Startup:</strong> Silently checks GitHub Releases on launch and pops up the modal whenever a newer version is available.</li>
+        <li><strong>GitHub Discoverability:</strong> Added 12 searchable topics and updated repository description on <code>ItzPhantomm/FluentFlow</code>.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: 679ebd1a1735543a0b409e3ebd591be36f9b94cbb45255f5928984261df68cb1</span>
+        <span id="sha">SHA-256: ef952f81bb635413ea5970782699d1f7bcb7056229d3a3751e847a15680790f6</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + Jetpack Compose + MediaPipe GenAI · FluentFlow v1.8.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose + MediaPipe GenAI · FluentFlow v1.9.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("679ebd1a1735543a0b409e3ebd591be36f9b94cbb45255f5928984261df68cb1").then(() => {
+      navigator.clipboard.writeText("ef952f81bb635413ea5970782699d1f7bcb7056229d3a3751e847a15680790f6").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

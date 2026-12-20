@@ -52,6 +52,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.fluentflow.app.audio.SpeechController
+import com.fluentflow.app.audio.WhisperController
 import com.fluentflow.app.core.DictTerm
 import com.fluentflow.app.core.ModelEntry
 import com.fluentflow.app.core.NativeBridge
@@ -269,8 +270,39 @@ private fun FluentFlowRoot() {
         )
     }
 
+    val whisper = remember {
+        WhisperController(
+            context = context,
+            onPartial = { partial -> status = partial },
+            onFinal = { finalText ->
+                rawText = finalText
+                status = ""
+                runActiveModelPolish(finalText)
+            },
+            onAmplitude = { amplitude = it },
+            onState = { listening = it },
+            onError = { status = it }
+        )
+    }
+
     DisposableEffect(Unit) {
-        onDispose { speech.stop() }
+        onDispose {
+            speech.stop()
+            whisper.release()
+        }
+    }
+
+    // Automatically check for GitHub updates once on startup after onboarding.
+    LaunchedEffect(showOnboarding) {
+        if (!showOnboarding) {
+            runCatching {
+                val res = AppUpdater.checkLatestRelease(AppUpdater.DEFAULT_REPO, BuildConfig.VERSION_NAME)
+                res.getOrNull()?.let { release ->
+                    availableRelease = release
+                    updateDownload = UpdateDownloadState()
+                }
+            }
+        }
     }
 
     val micPermLauncher = rememberLauncherForActivityResult(
@@ -298,15 +330,31 @@ private fun FluentFlowRoot() {
         }
     }
 
+    fun startActiveSpeech() {
+        val useWhisper = prefs.speechEngine == "whisper"
+        if (useWhisper) {
+            val sttModel = models.find { it.id == prefs.activeWhisperModelId && it.category == "stt" }
+            val file = sttModel?.let { installer.modelFile(it) }
+            if (sttModel != null && file != null && installer.isInstalled(sttModel)) {
+                whisper.start(file, prefs.pauseSeconds, prefs.speechLanguage)
+                return
+            } else {
+                status = "Install a Whisper model in Models first (using Android STT)."
+            }
+        }
+        speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms.map { it.replacement })
+    }
+
     fun toggleMic() {
         if (listening) {
             speech.stop()
+            whisper.stop()
             status = ""
             return
         }
         val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        if (ok) speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms.map { it.replacement })
+        if (ok) startActiveSpeech()
         else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
@@ -406,6 +454,7 @@ private fun FluentFlowRoot() {
     }
 
     val activeLabel = when {
+        prefs.speechEngine == "whisper" && installedIds.contains(prefs.activeWhisperModelId) -> "Whisper Local"
         !prefs.unifiedPipeline -> if (NativeBridge.isNativeLoaded) "Rust v${NativeBridge.engineVersion()}" else "Local"
         installedIds.contains(prefs.activeModelId) && prefs.activeModelId != "fluentflow-rust-fast" -> "Unified AI"
         else -> "Rust + Voice"

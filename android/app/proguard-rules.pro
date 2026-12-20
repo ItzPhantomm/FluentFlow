@@ -1,4 +1,5 @@
 -keep class com.fluentflow.app.core.NativeBridge { *; }
+-keep class com.fluentflow.app.audio.WhisperNative { *; }
 -keep class com.google.mediapipe.** { *; }
 -dontwarn com.google.mediapipe.**
 -keepattributes *Annotation*
