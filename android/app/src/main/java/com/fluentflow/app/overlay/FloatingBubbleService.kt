@@ -1,0 +1,491 @@
+package com.fluentflow.app.overlay
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Toast
+import com.fluentflow.app.MainActivity
+import com.fluentflow.app.R
+import com.fluentflow.app.audio.SpeechController
+import com.fluentflow.app.core.NativeBridge
+import com.fluentflow.app.data.AppRepository
+import com.fluentflow.app.data.ClipItem
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.sin
+
+class FloatingBubbleService : Service() {
+
+    private lateinit var wm: WindowManager
+    private lateinit var repo: AppRepository
+    private lateinit var speech: SpeechController
+    private var rootPill: FrameLayout? = null
+    private var iconView: ImageView? = null
+    private var waveView: MiniWaveView? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var widthAnim: ValueAnimator? = null
+    private var listening = false
+    private var currentState = BubbleState.IDLE
+    private val handler = Handler(Looper.getMainLooper())
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        repo = AppRepository(this)
+        isRunning = true
+
+        speech = SpeechController(
+            context = this,
+            onPartial = { updateBubbleState(BubbleState.LISTENING) },
+            onFinal = { raw -> handleDictationComplete(raw) },
+            onAmplitude = { amp -> waveView?.setAmplitude(amp) },
+            onState = { active ->
+                listening = active
+                if (active) {
+                    updateBubbleState(BubbleState.LISTENING)
+                } else if (currentState == BubbleState.LISTENING) {
+                    updateBubbleState(BubbleState.IDLE)
+                }
+            },
+            onError = { err ->
+                updateBubbleState(BubbleState.IDLE)
+                Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+            }
+        )
+
+        startForeground(NOTIF_ID, buildNotification())
+        showBubble()
+
+        FluentAccessibilityService.onFocusChanged = { inField, _ ->
+            handler.post {
+                val prefs = repo.loadPrefs()
+                val view = rootPill ?: return@post
+                if (prefs.autoShowBubbleInInputs && !listening && currentState == BubbleState.IDLE) {
+                    view.animate()
+                        .alpha(if (inField) 0.92f else 0.50f)
+                        .setDuration(200)
+                        .start()
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        isRunning = false
+        widthAnim?.cancel()
+        FluentAccessibilityService.onFocusChanged = null
+        speech.stop()
+        rootPill?.let { runCatching { wm.removeView(it) } }
+        rootPill = null
+    }
+
+    private fun handleDictationComplete(raw: String) {
+        updateBubbleState(BubbleState.POLISHING)
+        val prefs = repo.loadPrefs()
+        val terms = repo.loadTerms()
+        val targetPkg = FluentAccessibilityService.lastAppPackage
+        val polished = NativeBridge.polish(
+            rawText = raw,
+            styleId = prefs.activeStyle,
+            fillerLevel = prefs.fillerLevel,
+            terms = terms,
+            appPackage = targetPkg
+        ).polishedText
+
+        if (polished.isNotBlank()) {
+            val result = if (prefs.autoInjectText) {
+                FluentAccessibilityService.instance?.injectText(polished) ?: InjectResult.COPIED_ONLY
+            } else InjectResult.COPIED_ONLY
+
+            when (result) {
+                InjectResult.INSERTED, InjectResult.PASTED -> Unit
+                InjectResult.COPIED_ONLY_TERMUX -> {
+                    Toast.makeText(
+                        this,
+                        "Copied — Termux blocks auto-type. Tap Paste on Termux bar.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                InjectResult.COPIED_ONLY -> {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", polished))
+                    Toast.makeText(this, "Copied text (enable Accessibility to auto-insert)", Toast.LENGTH_SHORT).show()
+                }
+            }
+
+            val updated = listOf(
+                ClipItem(
+                    id = UUID.randomUUID().toString(),
+                    raw = raw,
+                    polished = polished,
+                    styleId = prefs.activeStyle,
+                    createdAt = System.currentTimeMillis()
+                )
+            ) + repo.loadHistory()
+            repo.saveHistory(updated)
+
+            updateBubbleState(BubbleState.DONE)
+            handler.postDelayed({ updateBubbleState(BubbleState.IDLE) }, 750)
+        } else {
+            updateBubbleState(BubbleState.IDLE)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showBubble() {
+        val idleW = dp(42)
+        val pillH = dp(42)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        val icon = ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            val s = dp(28)
+            layoutParams = LinearLayout.LayoutParams(s, s)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+
+        val wave = MiniWaveView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(50), dp(22)).apply {
+                marginStart = dp(6)
+            }
+            visibility = View.GONE
+        }
+
+        row.addView(icon)
+        row.addView(wave)
+
+        val container = FrameLayout(this).apply {
+            addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+            elevation = dp(6).toFloat()
+            alpha = 0.72f
+            background = pillBg(Color.parseColor("#EBF4F8FF"), Color.parseColor("#CC1B6EF3"), dp(1.5f))
+        }
+
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val lp = WindowManager.LayoutParams(
+            idleW,
+            pillH,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = resources.displayMetrics.widthPixels - idleW - dp(8)
+            y = resources.displayMetrics.heightPixels / 2
+        }
+
+        var initialX = 0
+        var initialY = 0
+        var touchX = 0f
+        var touchY = 0f
+        var dragged = false
+
+        container.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initialX = lp.x
+                    initialY = lp.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    dragged = false
+                    v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - touchX).toInt()
+                    val dy = (event.rawY - touchY).toInt()
+                    if (abs(dx) > 10 || abs(dy) > 10) dragged = true
+                    lp.x = initialX + dx
+                    lp.y = initialY + dy
+                    runCatching { wm.updateViewLayout(v, lp) }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(OvershootInterpolator(1.8f)).start()
+                    if (event.action == MotionEvent.ACTION_UP) {
+                        if (!dragged) {
+                            v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                            toggleDictation()
+                        } else {
+                            snapToEdge(v, lp)
+                        }
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        rootPill = container
+        iconView = icon
+        waveView = wave
+        params = lp
+        wm.addView(container, lp)
+    }
+
+    private fun animatePillWidth(targetWidthPx: Int) {
+        val view = rootPill ?: return
+        val lp = params ?: return
+        val screenW = resources.displayMetrics.widthPixels
+        val anchoredRight = (lp.x + lp.width / 2) >= screenW / 2
+        val startW = lp.width
+        val rightEdge = lp.x + startW
+
+        widthAnim?.cancel()
+        widthAnim = ValueAnimator.ofInt(startW, targetWidthPx).apply {
+            duration = 220
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val newW = anim.animatedValue as Int
+                lp.width = newW
+                if (anchoredRight) {
+                    lp.x = (rightEdge - newW).coerceAtLeast(dp(6))
+                }
+                runCatching { wm.updateViewLayout(view, lp) }
+            }
+            start()
+        }
+    }
+
+    private fun snapToEdge(view: View, lp: WindowManager.LayoutParams) {
+        val screenW = resources.displayMetrics.widthPixels
+        val targetX = if (lp.x + lp.width / 2 < screenW / 2) dp(8) else screenW - lp.width - dp(8)
+        ValueAnimator.ofInt(lp.x, targetX).apply {
+            duration = 200
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                lp.x = anim.animatedValue as Int
+                runCatching { wm.updateViewLayout(view, lp) }
+            }
+            start()
+        }
+    }
+
+    private fun toggleDictation() {
+        if (listening) {
+            speech.stop()
+        } else {
+            val prefs = repo.loadPrefs()
+            updateBubbleState(BubbleState.LISTENING)
+            speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage)
+        }
+    }
+
+    private fun updateBubbleState(state: BubbleState) {
+        currentState = state
+        val view = rootPill ?: return
+        val wave = waveView ?: return
+        when (state) {
+            BubbleState.IDLE -> {
+                wave.setActive(false)
+                wave.visibility = View.GONE
+                animatePillWidth(dp(42))
+                view.animate().alpha(0.70f).setDuration(180).start()
+                view.background = pillBg(Color.parseColor("#EBF4F8FF"), Color.parseColor("#CC1B6EF3"), dp(1.5f))
+            }
+            BubbleState.LISTENING -> {
+                wave.visibility = View.VISIBLE
+                wave.setColor(Color.parseColor("#E11D48"))
+                wave.setActive(true)
+                animatePillWidth(dp(106))
+                view.animate().alpha(1f).setDuration(150).start()
+                view.background = pillBg(Color.parseColor("#F5FFF1F2"), Color.parseColor("#E11D48"), dp(2f))
+            }
+            BubbleState.POLISHING -> {
+                wave.visibility = View.VISIBLE
+                wave.setColor(Color.parseColor("#1B6EF3"))
+                wave.setActive(true)
+                wave.setAmplitude(0.55f)
+                animatePillWidth(dp(92))
+                view.animate().alpha(1f).setDuration(120).start()
+                view.background = pillBg(Color.parseColor("#F5EFF6FF"), Color.parseColor("#1B6EF3"), dp(2f))
+            }
+            BubbleState.DONE -> {
+                wave.setActive(false)
+                wave.visibility = View.GONE
+                animatePillWidth(dp(42))
+                view.animate().alpha(1f).scaleX(1.12f).scaleY(1.12f).setDuration(120).withEndAction {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                }.start()
+                view.background = pillBg(Color.parseColor("#F0FDF4"), Color.parseColor("#16A34A"), dp(2f))
+            }
+        }
+    }
+
+    private fun pillBg(fillColor: Int, strokeColor: Int, strokePx: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(24).toFloat()
+        setColor(fillColor)
+        setStroke(strokePx, strokeColor)
+    }
+
+    private fun dp(value: Int): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP,
+        value.toFloat(),
+        resources.displayMetrics
+    ).toInt()
+
+    private fun dp(value: Float): Int = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP,
+        value,
+        resources.displayMetrics
+    ).toInt()
+
+    private fun buildNotification(): Notification {
+        val channelId = "fluentflow_bubble"
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(
+                NotificationChannel(channelId, "FluentFlow Quick Dictate", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val pi = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setContentTitle("FluentFlow pill active")
+            .setContentText("Tap the floating pill anywhere to dictate.")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .build()
+    }
+
+    private enum class BubbleState { IDLE, LISTENING, POLISHING, DONE }
+
+    private class MiniWaveView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E11D48")
+            style = Paint.Style.FILL
+        }
+        private val rect = RectF()
+        private var targetAmp = 0.25f
+        private var currentAmp = 0.25f
+        private var active = false
+        private var phase = 0.0
+
+        private val ticker = object : Runnable {
+            override fun run() {
+                if (!active) return
+                phase += 0.34
+                currentAmp += (targetAmp - currentAmp) * 0.28f
+                invalidate()
+                postDelayed(this, 32L)
+            }
+        }
+
+        fun setColor(color: Int) {
+            paint.color = color
+            invalidate()
+        }
+
+        fun setAmplitude(amp: Float) {
+            targetAmp = amp.coerceIn(0.18f, 1f)
+        }
+
+        fun setActive(enabled: Boolean) {
+            if (active == enabled) return
+            active = enabled
+            removeCallbacks(ticker)
+            if (enabled) post(ticker)
+        }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(ticker)
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val count = 5
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val barW = w / (count * 2f - 1f)
+            val centerY = h / 2f
+            for (i in 0 until count) {
+                val waveFactor = (sin(phase + i * 0.95).toFloat() * 0.35f + 0.65f)
+                val envelope = when (i) {
+                    0, 4 -> 0.55f
+                    1, 3 -> 0.85f
+                    else -> 1f
+                }
+                val barH = (h * currentAmp * waveFactor * envelope).coerceIn(barW * 1.1f, h * 0.95f)
+                val left = i * barW * 2f
+                rect.set(left, centerY - barH / 2f, left + barW, centerY + barH / 2f)
+                canvas.drawRoundRect(rect, barW / 2f, barW / 2f, paint)
+            }
+        }
+    }
+
+    companion object {
+        private const val NOTIF_ID = 4401
+
+        @Volatile
+        var isRunning: Boolean = false
+
+        fun start(context: Context) {
+            val intent = Intent(context, FloatingBubbleService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        fun stop(context: Context) {
+            context.stopService(Intent(context, FloatingBubbleService::class.java))
+        }
+    }
+}

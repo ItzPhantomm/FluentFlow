@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FluentFlow</string>
+    <string name="accessibility_service_description">Detects focused text boxes so FluentFlow can automatically insert your polished dictation directly where you are typing.</string>
+</resources>

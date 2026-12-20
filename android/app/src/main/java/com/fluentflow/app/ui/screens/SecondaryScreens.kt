@@ -1,0 +1,695 @@
+package com.fluentflow.app.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.fluentflow.app.core.DictTerm
+import com.fluentflow.app.core.ModelEntry
+import com.fluentflow.app.data.AppPrefs
+import com.fluentflow.app.data.ClipItem
+import com.fluentflow.app.model.DownloadProgress
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun DictionaryScreen(
+    terms: List<DictTerm>,
+    onAdd: (String, String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    var spoken by remember { mutableStateOf("") }
+    var replacement by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Text("Dictionary", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Teach FluentFlow custom names, jargon, and product spellings.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = spoken,
+            onValueChange = { spoken = it },
+            label = { Text("When you say") },
+            placeholder = { Text("e.g. fluent flow") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = replacement,
+            onValueChange = { replacement = it },
+            label = { Text("Replace with") },
+            placeholder = { Text("e.g. FluentFlow") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = {
+                if (spoken.isNotBlank() && replacement.isNotBlank()) {
+                    onAdd(spoken, replacement)
+                    spoken = ""
+                    replacement = ""
+                }
+            },
+            enabled = spoken.isNotBlank() && replacement.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null)
+            Spacer(Modifier.size(4.dp))
+            Text("Add term")
+        }
+        Spacer(Modifier.height(16.dp))
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(terms, key = { it.id }) { term ->
+                Card(
+                    modifier = Modifier.animateItem(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(term.replacement, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "\"${term.spoken}\"",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onDelete(term.id) }) {
+                            Icon(Icons.Rounded.Delete, contentDescription = "Delete term")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HistoryScreen(
+    clips: List<ClipItem>,
+    onCopy: (String) -> Unit,
+    onPin: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onReuse: (String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
+    val filtered = remember(clips, query) {
+        val q = query.trim().lowercase()
+        val list = if (q.isEmpty()) clips else clips.filter {
+            it.polished.lowercase().contains(q) || it.raw.lowercase().contains(q)
+        }
+        list.sortedWith(compareByDescending<ClipItem> { it.pinned }.thenByDescending { it.createdAt })
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        Text("History", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search clips…") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        )
+        Spacer(Modifier.height(12.dp))
+        if (filtered.isEmpty()) {
+            Text(
+                "No saved dictations yet. Everything stays locally on your phone.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(filtered, key = { it.id }) { clip ->
+                    Card(
+                        modifier = Modifier.animateItem(),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(clip.polished, style = MaterialTheme.typography.bodyLarge)
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "${clip.styleId} · ${fmt.format(Date(clip.createdAt))}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row {
+                                    IconButton(onClick = { onPin(clip.id) }) {
+                                        Icon(
+                                            Icons.Rounded.PushPin,
+                                            contentDescription = "Pin",
+                                            tint = if (clip.pinned) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    IconButton(onClick = { onReuse(clip.raw) }) {
+                                        Icon(Icons.Rounded.Edit, contentDescription = "Re-polish")
+                                    }
+                                    IconButton(onClick = { onCopy(clip.polished) }) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy")
+                                    }
+                                    IconButton(onClick = { onDelete(clip.id) }) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    prefs: AppPrefs,
+    models: List<ModelEntry>,
+    installedIds: Set<String>,
+    installedSizes: Map<String, Long>,
+    downloadState: DownloadProgress?,
+    nativeLoaded: Boolean,
+    engineVersion: String,
+    appVersion: String,
+    checkingUpdate: Boolean,
+    updateStatus: String,
+    accessibilityEnabled: Boolean,
+    overlayEnabled: Boolean,
+    bubbleRunning: Boolean,
+    onPrefsChange: (AppPrefs) -> Unit,
+    onDownloadModel: (ModelEntry) -> Unit,
+    onCancelDownload: () -> Unit,
+    onDeleteModel: (ModelEntry) -> Unit,
+    onImportModelFile: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onToggleBubble: (Boolean) -> Unit,
+    onCheckUpdates: () -> Unit,
+    onOpenOnboarding: () -> Unit
+) {
+    val context = LocalContext.current
+    var modelFilter by remember { mutableStateOf("all") }
+    val visibleModels = remember(models, modelFilter) {
+        if (modelFilter == "all") models else models.filter { it.category == modelFilter }
+    }
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text("Models & System", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                if (nativeLoaded) "Rust core v$engineVersion active · MediaPipe GenAI ready"
+                else "Fallback JVM core active",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // System-wide Floating Bubble & Accessibility Auto-Paste Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Floating Bubble & Auto-Insert", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Works over WhatsApp, Gmail, Discord, Chrome, and any text box — just like Wispr Flow.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (accessibilityEnabled) {
+                            FilledTonalButton(onClick = onOpenAccessibilitySettings) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(4.dp))
+                                Text("Accessibility On")
+                            }
+                        } else {
+                            Button(onClick = onOpenAccessibilitySettings) {
+                                Text("Enable Accessibility")
+                            }
+                        }
+                        if (overlayEnabled) {
+                            FilledTonalButton(onClick = onOpenOverlaySettings) {
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(4.dp))
+                                Text("Overlay On")
+                            }
+                        } else {
+                            OutlinedButton(onClick = onOpenOverlaySettings) {
+                                Text("Allow Overlay")
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Show floating dictation pill", style = MaterialTheme.typography.bodyLarge)
+                            Text("Tap anywhere to speak and auto-paste.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = bubbleRunning, onCheckedChange = onToggleBubble)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Auto-insert at cursor", style = MaterialTheme.typography.bodyLarge)
+                        Switch(
+                            checked = prefs.autoInjectText,
+                            onCheckedChange = { onPrefsChange(prefs.copy(autoInjectText = it)) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Model Installer Header
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("Work together (Unified AI pipeline)", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (prefs.unifiedPipeline)
+                                "ON · Combines Voice + VAD + your installed Text AI model after speaking."
+                            else
+                                "OFF · Standard fast mode (SpeechRecognizer → Rust engine only).",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = prefs.unifiedPipeline,
+                        onCheckedChange = { onPrefsChange(prefs.copy(unifiedPipeline = it)) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("AI Models", style = MaterialTheme.typography.titleMedium)
+                OutlinedButton(onClick = onImportModelFile) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Import")
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "all" to "All",
+                    "stt" to "Voice (STT)",
+                    "vad" to "VAD",
+                    "text" to "Text AI"
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = modelFilter == id,
+                        onClick = { modelFilter = id },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        items(visibleModels, key = { it.id }) { model ->
+            val selected = prefs.activeModelId == model.id
+            val isBuiltIn = model.id == "fluentflow-rust-fast"
+            val isTextAi = model.category == "text"
+            val installed = installedIds.contains(model.id)
+            val isDownloading = downloadState?.modelId == model.id && downloadState.error == null && !downloadState.done
+            val diskMb = installedSizes[model.id] ?: 0L
+            val badgeText = when (model.category) {
+                "stt" -> "VOICE / STT"
+                "vad" -> "VAD"
+                "core" -> "CORE"
+                else -> "TEXT AI"
+            }
+
+            Card(
+                modifier = Modifier.animateItem(),
+                onClick = { if (installed && (isBuiltIn || isTextAi)) onPrefsChange(prefs.copy(activeModelId = model.id)) },
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    else MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selected,
+                            enabled = installed && (isBuiltIn || isTextAi),
+                            onClick = { if (installed && (isBuiltIn || isTextAi)) onPrefsChange(prefs.copy(activeModelId = model.id)) }
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(model.displayName, style = MaterialTheme.typography.titleMedium)
+                            val sizeLabel = when {
+                                isBuiltIn -> "$badgeText · Built-in · 0 MB"
+                                installed && diskMb > 0 -> "$badgeText · Installed · $diskMb MB"
+                                installed -> "$badgeText · Installed"
+                                else -> "$badgeText · ${model.format} · ~${model.sizeMb} MB"
+                            }
+                            Text(
+                                sizeLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (!isBuiltIn && installed) {
+                            IconButton(onClick = { onDeleteModel(model) }) {
+                                Icon(Icons.Rounded.Delete, contentDescription = "Remove model")
+                            }
+                        } else if (!isBuiltIn && !isDownloading) {
+                            FilledTonalButton(onClick = { onDownloadModel(model) }) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(4.dp))
+                                Text("Install")
+                            }
+                        } else if (isDownloading) {
+                            IconButton(onClick = onCancelDownload) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Cancel download")
+                            }
+                        }
+                    }
+                    Text(
+                        model.description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp, top = 4.dp)
+                    )
+                    AnimatedVisibility(visible = isDownloading) {
+                        val prog = downloadState ?: return@AnimatedVisibility
+                        Column(modifier = Modifier.padding(start = 12.dp, top = 8.dp)) {
+                            LinearProgressIndicator(
+                                progress = { prog.fraction },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                "${(prog.fraction * 100).toInt()}% · ${prog.bytesRead / (1024 * 1024)} / ${prog.totalBytes / (1024 * 1024)} MB",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = downloadState?.modelId == model.id && downloadState.error != null) {
+                        Column(modifier = Modifier.padding(start = 12.dp, top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                downloadState?.error.orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            if (model.requiresToken && model.repo.isNotBlank() && model.repo != "built-in") {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse("https://huggingface.co/${model.repo}"))
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Text("Get Access on HuggingFace")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            OutlinedTextField(
+                value = prefs.hfToken,
+                onValueChange = { onPrefsChange(prefs.copy(hfToken = it)) },
+                label = { Text("HuggingFace token (optional for Gemma 3)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = prefs.localEndpointUrl,
+                onValueChange = { onPrefsChange(prefs.copy(localEndpointUrl = it)) },
+                label = { Text("Local LLM endpoint (optional)") },
+                placeholder = { Text("http://127.0.0.1:8080/v1/chat/completions") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp)
+            )
+        }
+
+        item {
+            Text("Speech accent / language", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Pick your closest accent so Android speech recognition transcribes words accurately.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "auto" to "Auto-detect",
+                    "" to "System",
+                    "en-IN" to "English (India)",
+                    "en-US" to "English (US)",
+                    "en-GB" to "English (UK)",
+                    "en-AU" to "English (AU)",
+                    "en-PH" to "English (PH)",
+                    "en-NG" to "English (NG)"
+                ).forEach { (tag, label) ->
+                    FilterChip(
+                        selected = prefs.speechLanguage == tag,
+                        onClick = { onPrefsChange(prefs.copy(speechLanguage = tag)) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Text("Pause tolerance", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "How long FluentFlow waits in silence before finishing (Manual waits until you tap Stop).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(2 to "2s", 5 to "5s", 10 to "10s", 30 to "30s", 0 to "Manual").forEach { (secs, label) ->
+                    FilterChip(
+                        selected = prefs.pauseSeconds == secs,
+                        onClick = { onPrefsChange(prefs.copy(pauseSeconds = secs)) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Text("Filler Removal", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("off" to "Off", "light" to "Light", "balanced" to "Balanced", "aggressive" to "Max").forEach { (id, label) ->
+                    FilterChip(
+                        selected = prefs.fillerLevel == id,
+                        onClick = { onPrefsChange(prefs.copy(fillerLevel = id)) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Auto-copy polished text", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Copies immediately after you finish speaking.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = prefs.autoCopy,
+                    onCheckedChange = { onPrefsChange(prefs.copy(autoCopy = it)) }
+                )
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Prefer offline speech", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Keeps audio processing local whenever a pack is installed.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = prefs.offlineOnly,
+                    onCheckedChange = { onPrefsChange(prefs.copy(offlineOnly = it)) }
+                )
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("App Updates", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Current version: v$appVersion · Pulls official releases & changelog from GitHub.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Button(
+                            onClick = onCheckUpdates,
+                            enabled = !checkingUpdate,
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Text(if (checkingUpdate) "Checking…" else "Check for updates")
+                        }
+                        OutlinedButton(
+                            onClick = onOpenOnboarding,
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Text("Setup wizard")
+                        }
+                    }
+                    AnimatedVisibility(visible = updateStatus.isNotBlank()) {
+                        Text(
+                            updateStatus,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>FluentFlow</title>
+  <g transform="translate(-14 0)">
+    <path fill="#000000" d="M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z"/>
+    <path fill="none" stroke="#000000" stroke-width="26" stroke-linecap="round" d="M138 190c14-18 28-18 42 0s28 18 42 0"/>
+  </g>
+</svg>

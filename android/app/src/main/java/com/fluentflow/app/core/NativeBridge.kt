@@ -1,0 +1,178 @@
+package com.fluentflow.app.core
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class CleanupOutput(
+    val rawText: String,
+    val polishedText: String,
+    val styleId: String,
+    val detectedContext: String,
+    val fillersRemoved: Int,
+    val stuttersRemoved: Int,
+    val selfCorrections: Int,
+    val commandsApplied: Int,
+    val dictionaryHits: Int,
+    val latencyMicros: Long,
+    val wordCountRaw: Int,
+    val wordCountPolished: Int
+)
+
+data class ModelEntry(
+    val id: String,
+    val displayName: String,
+    val category: String,
+    val family: String,
+    val format: String,
+    val sizeMb: Int,
+    val minRamGb: Int,
+    val recommended: Boolean,
+    val description: String,
+    val repo: String,
+    val downloadUrl: String,
+    val filename: String,
+    val supportsAudio: Boolean,
+    val requiresToken: Boolean
+)
+
+data class DictTerm(
+    val id: String,
+    val spoken: String,
+    val replacement: String,
+    val caseSensitive: Boolean = false
+)
+
+object NativeBridge {
+    val isNativeLoaded: Boolean = try {
+        System.loadLibrary("fluentflow_core")
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    private external fun nativeVersion(): String
+    private external fun nativeProcessTranscript(
+        rawText: String,
+        styleId: String,
+        fillerLevel: String,
+        dictionaryJson: String,
+        appPackage: String
+    ): String
+    private external fun nativeModelCatalog(): String
+    private external fun nativeBuildGemmaPrompt(
+        styleId: String,
+        rawText: String,
+        customTermsJson: String
+    ): String
+    private external fun nativeAnalyzePcm16(samples: ShortArray, thresholdDbfs: Float): String
+
+    fun engineVersion(): String = if (isNativeLoaded) {
+        runCatching { nativeVersion() }.getOrDefault("0.2.0-rs")
+    } else {
+        "0.2.0-jvm"
+    }
+
+    fun polish(
+        rawText: String,
+        styleId: String,
+        fillerLevel: String,
+        terms: List<DictTerm>,
+        appPackage: String = ""
+    ): CleanupOutput {
+        val dictJson = JSONArray().apply {
+            terms.forEach {
+                put(
+                    JSONObject()
+                        .put("spoken", it.spoken)
+                        .put("replacement", it.replacement)
+                        .put("case_sensitive", it.caseSensitive)
+                )
+            }
+        }.toString()
+
+        if (isNativeLoaded) {
+            val payload = runCatching {
+                nativeProcessTranscript(rawText, styleId, fillerLevel, dictJson, appPackage)
+            }.getOrNull()
+            if (!payload.isNullOrBlank()) {
+                val obj = JSONObject(payload)
+                return CleanupOutput(
+                    rawText = obj.optString("raw_text", rawText),
+                    polishedText = obj.optString("polished_text", rawText),
+                    styleId = obj.optString("style", styleId),
+                    detectedContext = obj.optString("detected_context", styleId),
+                    fillersRemoved = obj.optInt("fillers_removed", 0),
+                    stuttersRemoved = obj.optInt("stutters_removed", 0),
+                    selfCorrections = obj.optInt("self_corrections", 0),
+                    commandsApplied = obj.optInt("commands_applied", 0),
+                    dictionaryHits = obj.optInt("dictionary_hits", 0),
+                    latencyMicros = obj.optLong("latency_us", 0L),
+                    wordCountRaw = obj.optInt("word_count_raw", 0),
+                    wordCountPolished = obj.optInt("word_count_polished", 0)
+                )
+            }
+        }
+
+        val fallback = rawText.trim()
+        val words = if (fallback.isEmpty()) 0 else fallback.split(Regex("\\s+")).size
+        return CleanupOutput(
+            rawText = fallback,
+            polishedText = fallback,
+            styleId = styleId,
+            detectedContext = styleId,
+            fillersRemoved = 0,
+            stuttersRemoved = 0,
+            selfCorrections = 0,
+            commandsApplied = 0,
+            dictionaryHits = 0,
+            latencyMicros = 0L,
+            wordCountRaw = words,
+            wordCountPolished = words
+        )
+    }
+
+    fun models(): List<ModelEntry> {
+        val json = if (isNativeLoaded) {
+            runCatching { nativeModelCatalog() }.getOrDefault("[]")
+        } else {
+            "[]"
+        }
+        val arr = JSONArray(json)
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                add(
+                    ModelEntry(
+                        id = o.optString("id"),
+                        displayName = o.optString("display_name"),
+                        category = o.optString("category", "text"),
+                        family = o.optString("family"),
+                        format = o.optString("format"),
+                        sizeMb = o.optInt("size_mb"),
+                        minRamGb = o.optInt("min_ram_gb"),
+                        recommended = o.optBoolean("recommended"),
+                        description = o.optString("description"),
+                        repo = o.optString("huggingface_repo"),
+                        downloadUrl = o.optString("download_url"),
+                        filename = o.optString("filename"),
+                        supportsAudio = o.optBoolean("supports_audio"),
+                        requiresToken = o.optBoolean("requires_token")
+                    )
+                )
+            }
+        }
+    }
+
+    fun gemmaPrompt(styleId: String, rawText: String, terms: List<String>): String {
+        if (!isNativeLoaded) return rawText
+        val arr = JSONArray(terms).toString()
+        return runCatching { nativeBuildGemmaPrompt(styleId, rawText, arr) }.getOrDefault(rawText)
+    }
+
+    fun measureAmplitude(samples: ShortArray, thresholdDbfs: Float = -38f): Float {
+        if (!isNativeLoaded || samples.isEmpty()) return 0f
+        return runCatching {
+            JSONObject(nativeAnalyzePcm16(samples, thresholdDbfs)).optDouble("level", 0.0).toFloat()
+        }.getOrDefault(0f)
+    }
+}

@@ -1,0 +1,209 @@
+pub mod audio;
+pub mod dictionary;
+pub mod model;
+pub mod pipeline;
+
+use audio::analyze_pcm16;
+use dictionary::CustomDictionary;
+use model::{build_gemma_cleanup_prompt, default_model_catalog};
+use pipeline::{process_transcript_with_context, FillerLevel, WritingStyle};
+
+pub fn process_json(
+    raw_text: &str,
+    style_id: &str,
+    filler_level: &str,
+    dict_json: &str,
+    app_package: &str,
+) -> String {
+    let style = WritingStyle::from_id(style_id);
+    let level = FillerLevel::from_id(filler_level);
+    let dict = CustomDictionary::from_json(dict_json);
+    let result = process_transcript_with_context(raw_text, style, level, &dict, app_package);
+    serde_json::to_string(&result).unwrap_or_else(|_| "{}".to_string())
+}
+
+pub fn model_catalog_json() -> String {
+    serde_json::to_string(&default_model_catalog()).unwrap_or_else(|_| "[]".to_string())
+}
+
+pub fn gemma_prompt(style_id: &str, raw_text: &str, custom_terms_json: &str) -> String {
+    let terms: Vec<String> = serde_json::from_str(custom_terms_json).unwrap_or_default();
+    build_gemma_cleanup_prompt(style_id, raw_text, &terms)
+}
+
+pub fn analyze_audio_json(samples: &[i16], threshold_dbfs: f32) -> String {
+    let metrics = analyze_pcm16(samples, threshold_dbfs);
+    serde_json::to_string(&metrics).unwrap_or_else(|_| "{}".to_string())
+}
+
+#[cfg(target_os = "android")]
+mod jni_bridge {
+    use super::*;
+    use jni::objects::{JClass, JShortArray, JString};
+    use jni::sys::{jfloat, jstring};
+    use jni::JNIEnv;
+
+    fn read_str(env: &mut JNIEnv, input: JString) -> String {
+        env.get_string(&input)
+            .map(|s| s.into())
+            .unwrap_or_default()
+    }
+
+    fn return_str(env: &JNIEnv, value: String) -> jstring {
+        env.new_string(value)
+            .map(|s| s.into_raw())
+            .unwrap_or(std::ptr::null_mut())
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_fluentflow_app_core_NativeBridge_nativeVersion<'a>(
+        env: JNIEnv<'a>,
+        _class: JClass<'a>,
+    ) -> jstring {
+        return_str(&env, env!("CARGO_PKG_VERSION").to_string())
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_fluentflow_app_core_NativeBridge_nativeProcessTranscript<'a>(
+        mut env: JNIEnv<'a>,
+        _class: JClass<'a>,
+        raw_text: JString<'a>,
+        style_id: JString<'a>,
+        filler_level: JString<'a>,
+        dictionary_json: JString<'a>,
+        app_package: JString<'a>,
+    ) -> jstring {
+        let raw = read_str(&mut env, raw_text);
+        let style = read_str(&mut env, style_id);
+        let level = read_str(&mut env, filler_level);
+        let dict = read_str(&mut env, dictionary_json);
+        let pkg = read_str(&mut env, app_package);
+        let out = process_json(&raw, &style, &level, &dict, &pkg);
+        return_str(&env, out)
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_fluentflow_app_core_NativeBridge_nativeModelCatalog<'a>(
+        env: JNIEnv<'a>,
+        _class: JClass<'a>,
+    ) -> jstring {
+        return_str(&env, model_catalog_json())
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_fluentflow_app_core_NativeBridge_nativeBuildGemmaPrompt<'a>(
+        mut env: JNIEnv<'a>,
+        _class: JClass<'a>,
+        style_id: JString<'a>,
+        raw_text: JString<'a>,
+        custom_terms_json: JString<'a>,
+    ) -> jstring {
+        let style = read_str(&mut env, style_id);
+        let raw = read_str(&mut env, raw_text);
+        let terms = read_str(&mut env, custom_terms_json);
+        return_str(&env, gemma_prompt(&style, &raw, &terms))
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_fluentflow_app_core_NativeBridge_nativeAnalyzePcm16<'a>(
+        env: JNIEnv<'a>,
+        _class: JClass<'a>,
+        samples: JShortArray<'a>,
+        threshold_dbfs: jfloat,
+    ) -> jstring {
+        let len = env.get_array_length(&samples).unwrap_or(0) as usize;
+        let mut buf = vec![0i16; len];
+        if len > 0 {
+            let _ = env.get_short_array_region(&samples, 0, &mut buf);
+        }
+        return_str(&env, analyze_audio_json(&buf, threshold_dbfs))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dictionary::DictionaryEntry;
+    use crate::pipeline::process_transcript;
+
+    #[test]
+    fn cleans_fillers_stutters_and_self_corrections() {
+        let dict = CustomDictionary::from_entries(vec![DictionaryEntry {
+            spoken: "fluent flow".into(),
+            replacement: "FluentFlow".into(),
+            case_sensitive: false,
+        }]);
+        let res = process_transcript(
+            "um so I I think we should meet at 3 wait no 4 pm to review fluent flow you know",
+            WritingStyle::Clean,
+            FillerLevel::Balanced,
+            &dict,
+        );
+        assert_eq!(
+            res.polished_text,
+            "So I think we should meet at 4 pm to review FluentFlow."
+        );
+        assert!(res.fillers_removed >= 2);
+        assert_eq!(res.stutters_removed, 1);
+        assert_eq!(res.self_corrections, 1);
+        assert_eq!(res.dictionary_hits, 1);
+    }
+
+    #[test]
+    fn applies_spoken_commands_and_context_auto_style() {
+        let dict = CustomDictionary::default();
+        let res = process_transcript_with_context(
+            "hey gonna send the report asap comma thanks",
+            WritingStyle::Auto,
+            FillerLevel::Balanced,
+            &dict,
+            "com.google.android.gm",
+        );
+        assert_eq!(res.style, "email");
+        assert_eq!(res.detected_context, "Email");
+        assert!(res.polished_text.starts_with("Hi,\n\n"));
+        assert!(res.commands_applied >= 1);
+    }
+
+    #[test]
+    fn formats_bullets_and_scratch_that() {
+        let dict = CustomDictionary::default();
+        let res = process_transcript(
+            "ship the rust core. test the apk. rotate the ssh password.",
+            WritingStyle::Bullets,
+            FillerLevel::Balanced,
+            &dict,
+        );
+        assert!(res.polished_text.starts_with("• Ship the rust core"));
+        assert_eq!(res.polished_text.lines().count(), 3);
+
+        let corr = process_transcript(
+            "meet at the blue cafe scratch that meet at the office",
+            WritingStyle::Clean,
+            FillerLevel::Balanced,
+            &dict,
+        );
+        assert!(corr.self_corrections >= 1);
+        assert!(corr.polished_text.contains("Meet at the office."));
+    }
+
+    #[test]
+    fn analyzes_silence_and_speech_pcm() {
+        let silence = vec![0i16; 160];
+        let m_sil = analyze_pcm16(&silence, -35.0);
+        assert!(!m_sil.is_speech);
+        assert_eq!(m_sil.level, 0.0);
+
+        let loud = vec![12000i16; 160];
+        let m_loud = analyze_pcm16(&loud, -35.0);
+        assert!(m_loud.is_speech);
+        assert!(m_loud.level > 0.7);
+    }
+
+    #[test]
+    fn model_catalog_includes_download_urls() {
+        let models = default_model_catalog();
+        assert!(models.len() >= 4);
+        assert!(models.iter().any(|m| !m.requires_token && !m.download_url.is_empty()));
+    }
+}
