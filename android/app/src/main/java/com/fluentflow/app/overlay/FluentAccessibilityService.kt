@@ -150,6 +150,27 @@ class FluentAccessibilityService : AccessibilityService() {
         return if (isTermux) InjectResult.COPIED_ONLY_TERMUX else InjectResult.COPIED_ONLY
     }
 
+    fun runGlobalAction(action: Int): Boolean = runCatching {
+        performGlobalAction(action)
+    }.getOrDefault(false)
+
+    fun captureScreenText(maxChars: Int = 2000): String {
+        val root = rootInActiveWindow ?: return ""
+        val sb = StringBuilder()
+        fun collect(node: AccessibilityNodeInfo?) {
+            if (node == null || sb.length >= maxChars) return
+            val t = node.text?.toString()?.trim()
+            if (!t.isNullOrEmpty() && !node.isPassword) {
+                sb.append(t).append(' ')
+            }
+            for (i in 0 until node.childCount) {
+                collect(node.getChild(i))
+            }
+        }
+        collect(root)
+        return sb.toString().trim().take(maxChars)
+    }
+
     companion object {
         const val TERMUX_PKG = "com.termux"
 

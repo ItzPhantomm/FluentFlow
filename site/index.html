@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FluentFlow — Fast AI Voice Dictation for Android</title>
-  <meta name="description" content="Download FluentFlow v2.4.0 APK. Rust Code/Terminal mode, dynamic snippets, Quick Settings tile, app shortcuts, password guard, endpoint latency test, auto-fallback, per-app styles, Flow Stats, and backup/restore." />
+  <title>FluentFlow — Fast AI Voice Dictation &amp; Flow Assistant for Android</title>
+  <meta name="description" content="Download FluentFlow v3.0.0 APK featuring Flow — a fast, action-executing Jarvis-style AI assistant with offline Rust intent routing, Groq/Gemini/NVIDIA NIM/Custom/Local AI, plus multi-engine voice dictation." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
-    :root { --bg:#070b14; --surface:#0f172a; --surface-alt:#17233b; --text:#f1f5f9; --muted:#9fb0c9; --primary:#4f93ff; --primary-hover:#70a8ff; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.45); }
+    :root { --bg:#070b14; --surface:#0f172a; --surface-alt:#17233b; --text:#f1f5f9; --muted:#9fb0c9; --primary:#4f93ff; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.45); }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; min-height:100vh; }
     .wrap { max-width:720px; margin:0 auto; padding:36px 20px 64px; }
@@ -43,7 +43,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v2.4.0 · Latest</span>
+      <span class="badge">v3.0.0 · Flow Assistant</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -54,37 +54,37 @@
           </g>
         </svg>
       </div>
-      <h1>Power features.<br/>Zero bloat.</h1>
-      <p class="lead">Quick Settings tile, app shortcuts, password-field guard, endpoint latency tests, auto-fallback engine, Rust Code/Terminal mode, dynamic snippets, per-app styles, Flow Stats, and backup/restore.</p>
+      <h1>Meet Flow.<br/>Your Jarvis on Android.</h1>
+      <p class="lead">Instant offline Rust commands, multi-provider AI tool-calling (Groq, Gemini, NVIDIA NIM, Custom, Local), floating overlay on long-press, and optional Default Assistant support — inside FluentFlow.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v2.4.0.apk" download="FluentFlow-v2.4.0.apk">
+        <a class="cta" href="/FluentFlow-v3.0.0.apk" download="FluentFlow-v3.0.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          Download APK (40.0 MB)
+          Download APK (40.2 MB)
         </a>
         <a class="gh-link" href="https://github.com/ItzPhantomm/FluentFlow" target="_blank" rel="noopener">View source &amp; releases on GitHub →</a>
       </div>
       <div class="meta-row">
-        <span>Android 8.0+</span><span>·</span><span>ARM64 Native Whisper</span><span>·</span><span>Apache-2.0</span>
+        <span>Android 8.0+</span><span>·</span><span>Rust Intent Router</span><span>·</span><span>Apache-2.0</span>
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v2.4.0</h2>
+      <h2>What's new in v3.0.0</h2>
       <ul class="notes">
-        <li><strong>Quick Triggers &amp; Safety:</strong> Native Android <strong>Quick Settings Tile</strong>, long-press <strong>App Shortcuts</strong> (Dictate, Toggle Pill, Switch Keyboard), and automatic <strong>Password Field Guard</strong>.</li>
-        <li><strong>Reliability &amp; Latency:</strong> Live <strong>Test Connection</strong> button for VPS/Cloudflare/Groq showing round-trip latency and auth status, plus <strong>Auto-fallback if offline</strong> (Cloud → Local Whisper → Android STT).</li>
-        <li><strong>Rust Code / Terminal Mode &amp; Snippets:</strong> Auto-activates for Termux (<code>dash m</code> → <code>-m</code>, <code>double dash</code> → <code>--</code>, <code>snake case</code>, <code>camel case</code>, <code>kebab case</code>, no trailing period) and multi-line voice snippets with <code>{{date}}</code> / <code>{{time}}</code>.</li>
-        <li><strong>Per-App Styles, Flow Stats &amp; Backup:</strong> Assign styles per package name, view total words/time saved/fillers cut/avg Rust latency, filter &amp; export history (<code>.md</code>), and export/restore settings &amp; dictionary JSON (keys excluded).</li>
+        <li><strong>Meet Flow (Dedicated Tab + Overlay):</strong> Clean, uncluttered Jarvis-style assistant with animated glowing orb, separate <strong>Flow Settings</strong> sheet (muted TTS by default), and optional <code>Read screen</code> context.</li>
+        <li><strong>Instant Offline Rust Intent Router (&lt;1 ms):</strong> Flashlight, timers, alarms, volume/mute, media playback, open apps, navigation, YouTube/Google search, Accessibility global actions, local Memory (<code>remember my ... is ...</code>), and multi-command chaining.</li>
+        <li><strong>Multi-Provider AI Tool-Calling:</strong> Auto-routes across <strong>Groq</strong>, <strong>Gemini API</strong>, <strong>NVIDIA NIM</strong>, <strong>Custom OpenAI-compatible</strong>, and <strong>Local MediaPipe <code>.task</code></strong> models.</li>
+        <li><strong>Everywhere Access + Safety:</strong> <strong>Long-press the Floating Pill</strong> to summon Flow over any app, optional <strong>Default Digital Assistant</strong> (<code>ACTION_ASSIST</code>), 1-tap confirmation cards for calls/SMS, and updated Onboarding.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: 81337bb8939c8e7e0fcceddd56332c01fc7714acdef3d30e05569115b51823e6</span>
+        <span id="sha">SHA-256: 1f85aff6794821de36693eb96c2a23df5c24bbbb960f503d934f4263449f8331</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v2.4.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.0.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("81337bb8939c8e7e0fcceddd56332c01fc7714acdef3d30e05569115b51823e6").then(() => {
+      navigator.clipboard.writeText("1f85aff6794821de36693eb96c2a23df5c24bbbb960f503d934f4263449f8331").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

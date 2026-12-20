@@ -24,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
@@ -60,12 +61,18 @@ import com.fluentflow.app.core.ModelEntry
 import com.fluentflow.app.core.NativeBridge
 import com.fluentflow.app.data.AppRepository
 import com.fluentflow.app.data.ClipItem
+import com.fluentflow.app.flow.FlowAction
+import com.fluentflow.app.flow.FlowActionExecutor
+import com.fluentflow.app.flow.FlowBrain
+import com.fluentflow.app.flow.FlowMessage
+import com.fluentflow.app.flow.FlowSpeaker
 import com.fluentflow.app.model.DownloadProgress
 import com.fluentflow.app.model.ModelInstaller
 import com.fluentflow.app.overlay.FloatingBubbleService
 import com.fluentflow.app.overlay.FluentAccessibilityService
 import com.fluentflow.app.ui.screens.DictateScreen
 import com.fluentflow.app.ui.screens.DictionaryScreen
+import com.fluentflow.app.ui.screens.FlowScreen
 import com.fluentflow.app.ui.screens.HistoryScreen
 import com.fluentflow.app.ui.screens.SettingsScreen
 import com.fluentflow.app.ui.components.StartupSplash
@@ -75,7 +82,9 @@ import com.fluentflow.app.ui.theme.FluentFlowTheme
 import com.fluentflow.app.update.AppUpdater
 import com.fluentflow.app.update.ReleaseInfo
 import com.fluentflow.app.update.UpdateDownloadState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -126,6 +135,14 @@ private fun FluentFlowRoot(
 
     var tab by remember { mutableIntStateOf(0) }
     var prefs by remember { mutableStateOf(repo.loadPrefs()) }
+    var flowPrefs by remember { mutableStateOf(repo.loadFlowPrefs()) }
+    var flowMemories by remember { mutableStateOf(repo.loadFlowMemory()) }
+    var flowMessages by remember { mutableStateOf<List<FlowMessage>>(emptyList()) }
+    var flowThinking by remember { mutableStateOf(false) }
+    val flowExecutor = remember { FlowActionExecutor(context, repo) }
+    val flowBrain = remember { FlowBrain(context, installer) }
+    val flowSpeaker = remember { FlowSpeaker(context) }
+    var flowVoiceDispatch by remember { mutableStateOf<((String) -> Unit)?>(null) }
     var terms by remember { mutableStateOf(repo.loadTerms()) }
     var clips by remember { mutableStateOf(repo.loadHistory()) }
     var stats by remember { mutableStateOf(repo.loadStats()) }
@@ -272,7 +289,7 @@ private fun FluentFlowRoot(
 
     LaunchedEffect(initialAction) {
         when (initialAction) {
-            MainActivity.ACTION_OPEN_SETTINGS -> tab = 3
+            MainActivity.ACTION_OPEN_SETTINGS -> tab = 4
             MainActivity.ACTION_TOGGLE_PILL -> {
                 if (Settings.canDrawOverlays(context)) {
                     if (FloatingBubbleService.isRunning) {
@@ -286,7 +303,7 @@ private fun FluentFlowRoot(
                     }
                     repo.savePrefs(prefs)
                 } else {
-                    tab = 3
+                    tab = 4
                 }
             }
             MainActivity.ACTION_SWITCH_IME -> {
@@ -313,6 +330,10 @@ private fun FluentFlowRoot(
     }
 
     fun runActiveModelPolish(finalRaw: String) {
+        if (tab == 1) {
+            flowVoiceDispatch?.invoke(finalRaw)
+            return
+        }
         val out = NativeBridge.polish(
             finalRaw,
             prefs.activeStyle,
@@ -620,6 +641,81 @@ private fun FluentFlowRoot(
         else -> "Rust + Voice"
     }
 
+    fun executeFlowActions(actions: List<FlowAction>) {
+        for (act in actions) {
+            if (act.requiresConfirm && flowPrefs.confirmSensitive) {
+                flowMessages = flowMessages + FlowMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = "action",
+                    text = act.speak.ifBlank { "Confirm ${act.action}?" },
+                    badge = "Confirm ${act.action}",
+                    pendingAction = act
+                )
+                if (flowPrefs.ttsEnabled && act.speak.isNotBlank()) flowSpeaker.speak(act.speak)
+            } else {
+                val res = flowExecutor.execute(act)
+                flowMemories = repo.loadFlowMemory()
+                flowMessages = flowMessages + FlowMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = "action",
+                    text = res.detail,
+                    badge = res.title,
+                    actionOk = res.ok
+                )
+                if (flowPrefs.ttsEnabled && res.speak.isNotBlank()) flowSpeaker.speak(res.speak)
+            }
+        }
+    }
+
+    fun handleFlowQuery(text: String, attachScreen: Boolean) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        flowMessages = flowMessages + FlowMessage(UUID.randomUUID().toString(), "user", clean)
+
+        val instant = NativeBridge.parseIntent(clean)
+        if (instant.matched && instant.actions.isNotEmpty() && !attachScreen) {
+            executeFlowActions(instant.actions)
+            return
+        }
+
+        flowThinking = true
+        val screenText = if (attachScreen) FluentAccessibilityService.instance?.captureScreenText().orEmpty() else ""
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                flowBrain.ask(clean, flowPrefs, prefs, models, flowMemories, screenText)
+            }
+            flowThinking = false
+            result.onSuccess { resp ->
+                if (resp.reply.isNotBlank()) {
+                    flowMessages = flowMessages + FlowMessage(
+                        id = UUID.randomUUID().toString(),
+                        role = "assistant",
+                        text = resp.reply,
+                        badge = resp.providerUsed
+                    )
+                    if (flowPrefs.ttsEnabled && resp.actions.isEmpty()) flowSpeaker.speak(resp.reply)
+                }
+                if (resp.actions.isNotEmpty()) executeFlowActions(resp.actions)
+            }.onFailure { err ->
+                flowMessages = flowMessages + FlowMessage(
+                    id = UUID.randomUUID().toString(),
+                    role = "action",
+                    text = err.message ?: "Unable to reach AI brain.",
+                    badge = "Flow Brain",
+                    actionOk = false
+                )
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        flowVoiceDispatch = { spoken -> handleFlowQuery(spoken, false) }
+        onDispose {
+            flowVoiceDispatch = null
+            flowSpeaker.release()
+        }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
@@ -633,18 +729,24 @@ private fun FluentFlowRoot(
                 NavigationBarItem(
                     selected = tab == 1,
                     onClick = { tab = 1 },
-                    icon = { Icon(Icons.Rounded.Book, contentDescription = null) },
-                    label = { Text("Dictionary") }
+                    icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                    label = { Text("Flow") }
                 )
                 NavigationBarItem(
                     selected = tab == 2,
                     onClick = { tab = 2 },
-                    icon = { Icon(Icons.Rounded.History, contentDescription = null) },
-                    label = { Text("History") }
+                    icon = { Icon(Icons.Rounded.Book, contentDescription = null) },
+                    label = { Text("Words") }
                 )
                 NavigationBarItem(
                     selected = tab == 3,
                     onClick = { tab = 3 },
+                    icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                    label = { Text("History") }
+                )
+                NavigationBarItem(
+                    selected = tab == 4,
+                    onClick = { tab = 4 },
                     icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
                     label = { Text("Models") }
                 )
@@ -691,7 +793,50 @@ private fun FluentFlowRoot(
                             status = ""
                         }
                     )
-                    1 -> DictionaryScreen(
+                    1 -> FlowScreen(
+                        messages = flowMessages,
+                        flowPrefs = flowPrefs,
+                        memories = flowMemories,
+                        listening = listening,
+                        thinking = flowThinking,
+                        amplitude = amplitude,
+                        partialTranscript = rawText,
+                        onFlowPrefsChange = {
+                            flowPrefs = it
+                            repo.saveFlowPrefs(it)
+                        },
+                        onDeleteMemory = { k ->
+                            val next = flowMemories.filterNot { it.key == k }
+                            flowMemories = next
+                            repo.saveFlowMemory(next)
+                        },
+                        onSubmitText = { t, scr -> handleFlowQuery(t, scr) },
+                        onToggleMic = {
+                            if (listening) {
+                                toggleMic()
+                            } else {
+                                rawText = ""
+                                toggleMic()
+                            }
+                        },
+                        onConfirmAction = { msg, act ->
+                            val res = flowExecutor.execute(act)
+                            flowMemories = repo.loadFlowMemory()
+                            flowMessages = flowMessages.map {
+                                if (it.id == msg.id) it.copy(pendingAction = null, actionOk = res.ok, badge = res.title, text = res.detail)
+                                else it
+                            }
+                            if (flowPrefs.ttsEnabled && res.speak.isNotBlank()) flowSpeaker.speak(res.speak)
+                        },
+                        onCancelAction = { msg ->
+                            flowMessages = flowMessages.map {
+                                if (it.id == msg.id) it.copy(pendingAction = null, actionOk = false, badge = "Cancelled", text = "Action cancelled.")
+                                else it
+                            }
+                        },
+                        onClearChat = { flowMessages = emptyList() }
+                    )
+                    2 -> DictionaryScreen(
                         terms = terms,
                         onAdd = { spoken, replacement ->
                             val next = terms + DictTerm(UUID.randomUUID().toString(), spoken.trim(), replacement.trim())
@@ -704,7 +849,7 @@ private fun FluentFlowRoot(
                             repo.saveTerms(next)
                         }
                     )
-                    2 -> HistoryScreen(
+                    3 -> HistoryScreen(
                         clips = clips,
                         stats = stats,
                         onCopy = ::copyText,

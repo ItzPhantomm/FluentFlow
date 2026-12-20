@@ -1,5 +1,7 @@
 package com.fluentflow.app.core
 
+import com.fluentflow.app.flow.FlowAction
+import com.fluentflow.app.flow.IntentBatch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -68,6 +70,7 @@ object NativeBridge {
         customTermsJson: String
     ): String
     private external fun nativeAnalyzePcm16(samples: ShortArray, thresholdDbfs: Float): String
+    private external fun nativeParseIntent(utterance: String): String
 
     fun engineVersion(): String = if (isNativeLoaded) {
         runCatching { nativeVersion() }.getOrDefault("0.2.0-rs")
@@ -203,5 +206,35 @@ object NativeBridge {
             }?.value?.let { if (it.isNotBlank()) return it }
         }
         return requestedStyle
+    }
+
+    fun parseIntent(utterance: String): IntentBatch {
+        if (!isNativeLoaded || utterance.isBlank()) return IntentBatch(false, emptyList())
+        return runCatching {
+            val raw = nativeParseIntent(utterance)
+            val obj = JSONObject(raw)
+            val matched = obj.optBoolean("matched", false)
+            val arr = obj.optJSONArray("actions") ?: JSONArray()
+            val actions = buildList {
+                for (i in 0 until arr.length()) {
+                    val a = arr.optJSONObject(i) ?: continue
+                    val po = a.optJSONObject("params")
+                    val params = buildMap {
+                        if (po != null) {
+                            po.keys().forEach { k -> put(k, po.optString(k)) }
+                        }
+                    }
+                    add(
+                        FlowAction(
+                            action = a.optString("action"),
+                            params = params,
+                            requiresConfirm = a.optBoolean("requires_confirm", false),
+                            speak = a.optString("speak", "")
+                        )
+                    )
+                }
+            }
+            IntentBatch(matched = matched, actions = actions)
+        }.getOrElse { IntentBatch(false, emptyList()) }
     }
 }

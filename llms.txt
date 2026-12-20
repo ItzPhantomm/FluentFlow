@@ -8,11 +8,19 @@
 - [Latest Release](https://github.com/ItzPhantomm/FluentFlow/releases/latest): APK download and changelog
 
 ## Rust Core (`rust/fluentflow-core`)
-- [lib.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/lib.rs): JNI exports and unit tests
+- [lib.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/lib.rs): JNI exports and unit tests (7/7 passing)
+- [intent.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/intent.rs): Sub-ms offline Rust intent router for Flow assistant (timers, alarms, flashlight, apps, volume, media, device actions, memory, chaining)
 - [pipeline.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/pipeline.rs): Text cleanup, self-corrections, spoken commands, 8 writing styles including Code/Terminal mode
 - [dictionary.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/dictionary.rs): Longest-match custom dictionary and snippet replacement
 - [audio.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/audio.rs): PCM16 speech activity analyzer
 - [model.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/model.rs): Categorized model catalog and Gemma prompt builder
+
+## Flow AI Assistant (`com.fluentflow.app.flow`)
+- [FlowBrain.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/flow/FlowBrain.kt): Multi-provider tool-calling brain (Groq, Gemini API, NVIDIA NIM, Custom OpenAI-compatible, Local MediaPipe `.task`)
+- [FlowActionExecutor.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/flow/FlowActionExecutor.kt): Real Android action executor with 1-tap confirm safety for calls/SMS
+- [FlowOverlayActivity.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/flow/FlowOverlayActivity.kt): Translucent bottom-sheet overlay (pill long-press & optional `ACTION_ASSIST`)
+- [FlowScreen.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/ui/screens/FlowScreen.kt): Dedicated Flow tab UI and separate Flow Settings sheet (muted TTS by default)
+- [FlowSpeaker.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/flow/FlowSpeaker.kt): Optional Android TTS wrapper
 
 ## Android Speech & Native Code
 - [whisper_jni.cpp](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/cpp/whisper_jni.cpp): On-device whisper.cpp 1.9.6-dev JNI wrapper

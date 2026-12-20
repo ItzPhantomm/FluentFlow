@@ -90,8 +90,9 @@ fun OnboardingScreen(
     onFinish: () -> Unit
 ) {
     var step by remember { mutableIntStateOf(0) }
-    val totalSteps = 3
+    val totalSteps = 4
     val allReady = micGranted && overlayGranted && accessibilityGranted
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -205,7 +206,7 @@ fun OnboardingScreen(
                         )
                     }
 
-                    else -> Column(
+                    2 -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
@@ -257,6 +258,60 @@ fun OnboardingScreen(
                                 }
                             }
                         }
+                    }
+
+                    else -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(86.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.primary,
+                                            MaterialTheme.colorScheme.tertiary
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Mic,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(40.dp)
+                            )
+                        }
+                        Text(
+                            "Meet Flow.\nYour action assistant.",
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            "Run instant offline commands (flashlight, timers, alarms, open apps, memory) or ask AI via Groq, Gemini, NVIDIA NIM, Custom, or local models. Long-press the floating pill anytime to summon Flow.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                runCatching {
+                                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS))
+                                }
+                            },
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Text("Set Flow as Default Assistant (Optional)")
+                        }
+                        Text(
+                            "Muted by default · Configure providers inside Flow → Settings.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
                     }
                 }
             }

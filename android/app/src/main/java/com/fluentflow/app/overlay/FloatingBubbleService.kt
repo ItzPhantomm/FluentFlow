@@ -44,6 +44,7 @@ import com.fluentflow.app.audio.WhisperController
 import com.fluentflow.app.core.NativeBridge
 import com.fluentflow.app.data.AppRepository
 import com.fluentflow.app.data.ClipItem
+import com.fluentflow.app.flow.FlowOverlayActivity
 import com.fluentflow.app.model.ModelInstaller
 import java.util.UUID
 import kotlin.math.abs
@@ -265,11 +266,24 @@ class FloatingBubbleService : Service() {
         }
 
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val longPressMs = ViewConfiguration.getLongPressTimeout().toLong()
         var initialX = 0
         var initialY = 0
         var touchX = 0f
         var touchY = 0f
         var dragged = false
+        var longPressed = false
+        val longPressRunnable = Runnable {
+            if (!dragged) {
+                longPressed = true
+                container.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                startActivity(
+                    Intent(this, FlowOverlayActivity::class.java).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    }
+                )
+            }
+        }
 
         container.setOnTouchListener { v, event ->
             val dm = resources.displayMetrics
@@ -288,6 +302,8 @@ class FloatingBubbleService : Service() {
                     touchX = event.rawX
                     touchY = event.rawY
                     dragged = false
+                    longPressed = false
+                    handler.postDelayed(longPressRunnable, longPressMs)
                     v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(75).start()
                     true
                 }
@@ -296,6 +312,7 @@ class FloatingBubbleService : Service() {
                     val dy = (event.rawY - touchY).toInt()
                     if (!dragged && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
                         dragged = true
+                        handler.removeCallbacks(longPressRunnable)
                     }
                     lp.x = (initialX + dx).coerceIn(dp(4), maxX)
                     lp.y = (initialY + dy).coerceIn(minY, maxY)
@@ -303,9 +320,10 @@ class FloatingBubbleService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPressRunnable)
                     v.animate().scaleX(1f).scaleY(1f).setDuration(140)
                         .setInterpolator(OvershootInterpolator(1.2f)).start()
-                    if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    if (event.actionMasked == MotionEvent.ACTION_UP && !longPressed) {
                         if (!dragged) {
                             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             toggleDictation()

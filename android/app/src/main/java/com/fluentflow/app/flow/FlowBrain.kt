@@ -1,0 +1,280 @@
+package com.fluentflow.app.flow
+
+import android.content.Context
+import com.fluentflow.app.core.ModelEntry
+import com.fluentflow.app.data.AppPrefs
+import com.fluentflow.app.model.ModelInstaller
+import com.google.mediapipe.tasks.genai.llminference.LlmInference
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Tier-2 AI tool-calling brain for Flow.
+ * Supports: Groq, Google Gemini API, NVIDIA NIM, Custom OpenAI-compatible, and Local MediaPipe (.task).
+ */
+class FlowBrain(
+    private val context: Context,
+    private val installer: ModelInstaller
+) {
+    private val systemPrompt = """
+        You are Flow, a fast, sharp, concise Android AI assistant inside FluentFlow (Jarvis-style, no fluff).
+        Always respond ONLY with valid JSON matching this schema (no markdown fences):
+        {"reply":"short helpful answer","actions":[{"action":"...","params":{},"requires_confirm":false,"speak":"..."}]}
+
+        Available actions (omit actions array or leave empty if just answering a question):
+        - open_app: {"target":"app name"}
+        - flashlight: {"state":"on|off|toggle"}
+        - set_timer: {"seconds":"300","label":"Timer"}
+        - set_alarm: {"hour":"7","minute":"30","label":"Alarm"}
+        - volume: {"mode":"up|down|mute|unmute|set","percent":"50"}
+        - media: {"command":"play|pause|next|previous"}
+        - device_action: {"kind":"home|back|recents|screenshot|lock|notifications"}
+        - settings_panel: {"panel":"wifi|bluetooth|display|battery|assistant"}
+        - navigate: {"destination":"place"}
+        - web_search: {"engine":"google|youtube","query":"search text"}
+        - call: {"target":"number or name"} (always requires_confirm:true)
+        - sms: {"target":"number or name","message":"text"} (always requires_confirm:true)
+        - copy_text: {"text":"exact command or snippet to copy"}
+        - save_note: {"text":"note content"}
+        - memory_save: {"key":"short key","value":"value"}
+        - memory_get: {"key":"short key"}
+
+        Keep "reply" crisp, practical, and direct.
+    """.trimIndent()
+
+    fun ask(
+        userText: String,
+        flowPrefs: FlowPrefs,
+        appPrefs: AppPrefs,
+        installedModels: List<ModelEntry>,
+        memories: List<FlowMemoryItem>,
+        screenContext: String = ""
+    ): Result<FlowBrainResponse> = runCatching {
+        val memBlock = if (memories.isEmpty()) "" else "\nLocal memory:\n" + memories.take(15).joinToString("\n") { "- ${it.key}: ${it.value}" }
+        val screenBlock = if (screenContext.isBlank()) "" else "\nCurrent screen text (user opted in):\n${screenContext.take(1800)}"
+        val fullUser = "$userText$memBlock$screenBlock"
+
+        val groqKey = flowPrefs.groqApiKeyOverride.ifBlank { appPrefs.groqApiKey }.trim()
+        val geminiKey = flowPrefs.geminiApiKey.trim()
+        val nvidiaKey = flowPrefs.nvidiaApiKey.trim()
+        val customUrl = flowPrefs.customBaseUrl.trim()
+        val localModel = installedModels.firstOrNull {
+            it.category == "text" && installer.isInstalled(it)
+        }
+
+        val order = when (flowPrefs.provider) {
+            "groq" -> listOf("groq", "local")
+            "gemini" -> listOf("gemini", "local")
+            "nvidia" -> listOf("nvidia", "local")
+            "custom" -> listOf("custom", "local")
+            "local" -> listOf("local")
+            else -> listOf("groq", "gemini", "nvidia", "custom", "local")
+        }
+
+        var lastError: Throwable? = null
+        for (p in order) {
+            try {
+                when (p) {
+                    "groq" -> if (groqKey.isNotBlank()) {
+                        val raw = postOpenAiChat(
+                            url = "https://api.groq.com/openai/v1/chat/completions",
+                            apiKey = groqKey,
+                            model = "llama-3.3-70b-versatile",
+                            userContent = fullUser
+                        )
+                        return@runCatching parseStructured(raw, "Groq")
+                    }
+                    "gemini" -> if (geminiKey.isNotBlank()) {
+                        val raw = postGemini(
+                            apiKey = geminiKey,
+                            model = flowPrefs.geminiModel.ifBlank { "gemini-2.5-flash" },
+                            userContent = fullUser
+                        )
+                        return@runCatching parseStructured(raw, "Gemini")
+                    }
+                    "nvidia" -> if (nvidiaKey.isNotBlank()) {
+                        val raw = postOpenAiChat(
+                            url = "https://integrate.api.nvidia.com/v1/chat/completions",
+                            apiKey = nvidiaKey,
+                            model = flowPrefs.nvidiaModel.ifBlank { "meta/llama-3.3-70b-instruct" },
+                            userContent = fullUser
+                        )
+                        return@runCatching parseStructured(raw, "NVIDIA NIM")
+                    }
+                    "custom" -> if (customUrl.isNotBlank()) {
+                        val endpoint = if (customUrl.endsWith("/chat/completions")) customUrl else "${customUrl.trimEnd('/')}/chat/completions"
+                        val raw = postOpenAiChat(
+                            url = endpoint,
+                            apiKey = flowPrefs.customApiKey.trim(),
+                            model = flowPrefs.customModel.ifBlank { "gpt-4o-mini" },
+                            userContent = fullUser
+                        )
+                        return@runCatching parseStructured(raw, "Custom AI")
+                    }
+                    "local" -> if (localModel != null) {
+                        val raw = runLocalMediaPipe(localModel, fullUser)
+                        return@runCatching parseStructured(raw, localModel.displayName)
+                    }
+                }
+            } catch (t: Throwable) {
+                lastError = t
+            }
+        }
+
+        val hint = lastError?.message?.let { "Last error: $it\n" }.orEmpty()
+        error(
+            "${hint}No AI brain ready yet. Add a Groq, Gemini, NVIDIA NIM, or Custom API key in Flow Settings — or install a local Text AI model. Offline device commands (flashlight, timer, alarm, open app, volume, memory) already work instantly!"
+        )
+    }
+
+    private fun postOpenAiChat(
+        url: String,
+        apiKey: String,
+        model: String,
+        userContent: String
+    ): String {
+        val body = JSONObject()
+            .put("model", model)
+            .put("temperature", 0.25)
+            .put("max_tokens", 512)
+            .put(
+                "messages",
+                JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                    .put(JSONObject().put("role", "user").put("content", userContent))
+            )
+            .toString()
+
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 30_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+        }
+        conn.outputStream.use { it.write(body.toByteArray()) }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val resp = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) {
+            val msg = runCatching { JSONObject(resp).optJSONObject("error")?.optString("message") }.getOrNull()
+            error(msg?.ifBlank { null } ?: "HTTP $code")
+        }
+        return JSONObject(resp)
+            .getJSONArray("choices")
+            .getJSONObject(0)
+            .getJSONObject("message")
+            .getString("content")
+            .trim()
+    }
+
+    private fun postGemini(
+        apiKey: String,
+        model: String,
+        userContent: String
+    ): String {
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val body = JSONObject()
+            .put(
+                "system_instruction",
+                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
+            )
+            .put(
+                "contents",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put("parts", JSONArray().put(JSONObject().put("text", userContent)))
+                )
+            )
+            .put("generationConfig", JSONObject().put("temperature", 0.25).put("responseMimeType", "application/json"))
+            .toString()
+
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 30_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+        }
+        conn.outputStream.use { it.write(body.toByteArray()) }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val resp = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) {
+            val msg = runCatching { JSONObject(resp).optJSONObject("error")?.optString("message") }.getOrNull()
+            error(msg?.ifBlank { null } ?: "Gemini HTTP $code")
+        }
+        return JSONObject(resp)
+            .getJSONArray("candidates")
+            .getJSONObject(0)
+            .getJSONObject("content")
+            .getJSONArray("parts")
+            .getJSONObject(0)
+            .getString("text")
+            .trim()
+    }
+
+    private fun runLocalMediaPipe(model: ModelEntry, userContent: String): String {
+        val file = installer.modelFile(model) ?: error("Model file not found for ${model.displayName}.")
+        val options = LlmInference.LlmInferenceOptions.builder()
+            .setModelPath(file.absolutePath)
+            .setMaxTokens(384)
+            .setPreferredBackend(LlmInference.Backend.CPU)
+            .build()
+        val llm = LlmInference.createFromOptions(context, options)
+        return try {
+            llm.generateResponse("$systemPrompt\n\nUser: $userContent\nJSON:").orEmpty().trim()
+        } finally {
+            runCatching { llm.close() }
+        }
+    }
+
+    private fun parseStructured(raw: String, providerUsed: String): FlowBrainResponse {
+        val cleaned = raw
+            .removePrefix("```json")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+        val jsonStr = run {
+            val s = cleaned.indexOf('{')
+            val e = cleaned.lastIndexOf('}')
+            if (s >= 0 && e > s) cleaned.substring(s, e + 1) else cleaned
+        }
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            val reply = obj.optString("reply", "").ifBlank { cleaned }
+            val arr = obj.optJSONArray("actions") ?: JSONArray()
+            val actions = buildList {
+                for (i in 0 until arr.length()) {
+                    val a = arr.optJSONObject(i) ?: continue
+                    val name = a.optString("action")
+                    if (name.isBlank()) continue
+                    val po = a.optJSONObject("params")
+                    val params = buildMap {
+                        if (po != null) {
+                            po.keys().forEach { k -> put(k, po.optString(k)) }
+                        }
+                    }
+                    val mustConfirm = a.optBoolean("requires_confirm", false) || name == "call" || name == "sms"
+                    add(
+                        FlowAction(
+                            action = name,
+                            params = params,
+                            requiresConfirm = mustConfirm,
+                            speak = a.optString("speak", reply)
+                        )
+                    )
+                }
+            }
+            FlowBrainResponse(reply = reply, actions = actions, providerUsed = providerUsed)
+        }.getOrElse {
+            FlowBrainResponse(reply = cleaned.ifBlank { "Done." }, actions = emptyList(), providerUsed = providerUsed)
+        }
+    }
+}

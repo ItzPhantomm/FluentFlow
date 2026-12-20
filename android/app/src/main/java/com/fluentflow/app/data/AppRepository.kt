@@ -2,6 +2,8 @@ package com.fluentflow.app.data
 
 import android.content.Context
 import com.fluentflow.app.core.DictTerm
+import com.fluentflow.app.flow.FlowMemoryItem
+import com.fluentflow.app.flow.FlowPrefs
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -293,6 +295,59 @@ class AppRepository(context: Context) {
                 )
             }
         }.getOrElse { emptyList() }
+    }
+
+    fun loadFlowPrefs(): FlowPrefs = FlowPrefs(
+        provider = store.getString("flow_provider", "auto") ?: "auto",
+        ttsEnabled = store.getBoolean("flow_tts_enabled", false),
+        confirmSensitive = store.getBoolean("flow_confirm_sensitive", true),
+        groqApiKeyOverride = store.getString("flow_groq_key", "") ?: "",
+        geminiApiKey = store.getString("flow_gemini_key", "") ?: "",
+        geminiModel = store.getString("flow_gemini_model", "gemini-2.5-flash") ?: "gemini-2.5-flash",
+        nvidiaApiKey = store.getString("flow_nvidia_key", "") ?: "",
+        nvidiaModel = store.getString("flow_nvidia_model", "meta/llama-3.3-70b-instruct") ?: "meta/llama-3.3-70b-instruct",
+        customBaseUrl = store.getString("flow_custom_url", "") ?: "",
+        customApiKey = store.getString("flow_custom_key", "") ?: "",
+        customModel = store.getString("flow_custom_model", "gpt-4o-mini") ?: "gpt-4o-mini"
+    )
+
+    fun saveFlowPrefs(p: FlowPrefs) {
+        store.edit()
+            .putString("flow_provider", p.provider)
+            .putBoolean("flow_tts_enabled", p.ttsEnabled)
+            .putBoolean("flow_confirm_sensitive", p.confirmSensitive)
+            .putString("flow_groq_key", p.groqApiKeyOverride)
+            .putString("flow_gemini_key", p.geminiApiKey)
+            .putString("flow_gemini_model", p.geminiModel)
+            .putString("flow_nvidia_key", p.nvidiaApiKey)
+            .putString("flow_nvidia_model", p.nvidiaModel)
+            .putString("flow_custom_url", p.customBaseUrl)
+            .putString("flow_custom_key", p.customApiKey)
+            .putString("flow_custom_model", p.customModel)
+            .apply()
+    }
+
+    fun loadFlowMemory(): List<FlowMemoryItem> {
+        val raw = store.getString("flow_memory", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val o = arr.getJSONObject(idx)
+                FlowMemoryItem(
+                    key = o.optString("k"),
+                    value = o.optString("v"),
+                    updatedAt = o.optLong("ts", 0L)
+                )
+            }.filter { it.key.isNotBlank() && it.value.isNotBlank() }
+        }.getOrElse { emptyList() }
+    }
+
+    fun saveFlowMemory(items: List<FlowMemoryItem>) {
+        val arr = JSONArray()
+        items.take(100).forEach { m ->
+            arr.put(JSONObject().put("k", m.key).put("v", m.value).put("ts", m.updatedAt))
+        }
+        store.edit().putString("flow_memory", arr.toString()).apply()
     }
 
     fun saveHistory(items: List<ClipItem>) {

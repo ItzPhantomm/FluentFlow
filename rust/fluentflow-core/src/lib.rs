@@ -1,12 +1,19 @@
 pub mod audio;
 pub mod dictionary;
+pub mod intent;
 pub mod model;
 pub mod pipeline;
 
 use audio::analyze_pcm16;
 use dictionary::CustomDictionary;
+use intent::parse_intent_batch;
 use model::{build_gemma_cleanup_prompt, default_model_catalog};
 use pipeline::{process_transcript_with_context, FillerLevel, WritingStyle};
+
+pub fn parse_intent_json(input: &str) -> String {
+    serde_json::to_string(&parse_intent_batch(input))
+        .unwrap_or_else(|_| r#"{"matched":false,"actions":[]}"#.to_string())
+}
 
 pub fn process_json(
     raw_text: &str,
@@ -117,6 +124,16 @@ mod jni_bridge {
             let _ = env.get_short_array_region(&samples, 0, &mut buf);
         }
         return_str(&env, analyze_audio_json(&buf, threshold_dbfs))
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_fluentflow_app_core_NativeBridge_nativeParseIntent<'a>(
+        mut env: JNIEnv<'a>,
+        _class: JClass<'a>,
+        utterance: JString<'a>,
+    ) -> jstring {
+        let text = read_str(&mut env, utterance);
+        return_str(&env, parse_intent_json(&text))
     }
 }
 
@@ -241,5 +258,34 @@ mod tests {
         );
         assert_eq!(snippet.polished_text, "Best regards,\n{{date}}");
         assert_eq!(snippet.dictionary_hits, 1);
+    }
+
+    #[test]
+    fn intent_router_handles_offline_commands_chaining_and_fallback() {
+        let chain = parse_intent_batch("hey flow turn off flashlight and set a timer for 5 minutes");
+        assert!(chain.matched);
+        assert_eq!(chain.actions.len(), 2);
+        assert_eq!(chain.actions[0].action, "flashlight");
+        assert_eq!(chain.actions[0].params.get("state").map(String::as_str), Some("off"));
+        assert_eq!(chain.actions[1].action, "set_timer");
+        assert_eq!(chain.actions[1].params.get("seconds").map(String::as_str), Some("300"));
+
+        let alarm = parse_intent_batch("wake me up at 7:30 pm");
+        assert!(alarm.matched);
+        assert_eq!(alarm.actions[0].params.get("hour").map(String::as_str), Some("19"));
+        assert_eq!(alarm.actions[0].params.get("minute").map(String::as_str), Some("30"));
+
+        let mem = parse_intent_batch("remember my wifi code is 1234");
+        assert!(mem.matched);
+        assert_eq!(mem.actions[0].action, "memory_save");
+        assert_eq!(mem.actions[0].params.get("key").map(String::as_str), Some("wifi code"));
+        assert_eq!(mem.actions[0].params.get("value").map(String::as_str), Some("1234"));
+
+        let call = parse_intent_batch("call mom");
+        assert!(call.matched);
+        assert!(call.actions[0].requires_confirm);
+
+        let chat = parse_intent_batch("explain why my rust borrow checker is angry");
+        assert!(!chat.matched);
     }
 }

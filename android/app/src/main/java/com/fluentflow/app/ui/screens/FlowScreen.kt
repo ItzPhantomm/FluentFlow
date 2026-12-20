@@ -1,0 +1,700 @@
+package com.fluentflow.app.ui.screens
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.fluentflow.app.flow.FlowAction
+import com.fluentflow.app.flow.FlowMemoryItem
+import com.fluentflow.app.flow.FlowMessage
+import com.fluentflow.app.flow.FlowPrefs
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FlowScreen(
+    messages: List<FlowMessage>,
+    flowPrefs: FlowPrefs,
+    memories: List<FlowMemoryItem>,
+    listening: Boolean,
+    thinking: Boolean,
+    amplitude: Float,
+    partialTranscript: String,
+    compactMode: Boolean = false,
+    onFlowPrefsChange: (FlowPrefs) -> Unit,
+    onDeleteMemory: (String) -> Unit,
+    onSubmitText: (String, Boolean) -> Unit,
+    onToggleMic: () -> Unit,
+    onConfirmAction: (FlowMessage, FlowAction) -> Unit,
+    onCancelAction: (FlowMessage) -> Unit,
+    onClearChat: () -> Unit
+) {
+    val context = LocalContext.current
+    var input by remember { mutableStateOf("") }
+    var attachScreen by remember { mutableStateOf(false) }
+    var showFlowSettings by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    if (showFlowSettings) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showFlowSettings = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            FlowSettingsSheet(
+                flowPrefs = flowPrefs,
+                memories = memories,
+                onChange = onFlowPrefsChange,
+                onDeleteMemory = onDeleteMemory,
+                onOpenAssistantSettings = {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+                    }
+                },
+                onClose = { showFlowSettings = false }
+            )
+        }
+    }
+
+    val providerBadge = when (flowPrefs.provider) {
+        "groq" -> "Groq"
+        "gemini" -> "Gemini"
+        "nvidia" -> "NVIDIA NIM"
+        "custom" -> "Custom AI"
+        "local" -> "Local AI"
+        else -> "Auto"
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = if (compactMode) 8.dp else 14.dp)
+    ) {
+        // Header (clean, minimal, uncluttered)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Flow",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Surface(
+                    shape = RoundedCornerShape(99.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                ) {
+                    Text(
+                        providerBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onFlowPrefsChange(flowPrefs.copy(ttsEnabled = !flowPrefs.ttsEnabled)) }) {
+                    Icon(
+                        if (flowPrefs.ttsEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                        contentDescription = if (flowPrefs.ttsEnabled) "Mute replies" else "Unmute replies",
+                        tint = if (flowPrefs.ttsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (messages.isNotEmpty()) {
+                    IconButton(onClick = onClearChat) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear chat")
+                    }
+                }
+                IconButton(onClick = { showFlowSettings = true }) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Flow settings")
+                }
+            }
+        }
+
+        // Main canvas: empty hero orb OR conversation feed
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (messages.isEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    FlowOrb(
+                        listening = listening,
+                        thinking = thinking,
+                        amplitude = amplitude,
+                        size = if (compactMode) 84.dp else 112.dp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        when {
+                            listening -> partialTranscript.ifBlank { "Listening…" }
+                            thinking -> "Thinking…"
+                            else -> "How can I help?"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Instant offline device actions + AI tool-calling.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        listOf(
+                            "Turn on flashlight",
+                            "Set a timer for 5 minutes",
+                            "What do you remember?",
+                            "Open Termux",
+                            "Give me a git undo command"
+                        ).forEach { prompt ->
+                            FilterChip(
+                                selected = false,
+                                onClick = { onSubmitText(prompt, attachScreen) },
+                                label = { Text(prompt) }
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(messages, key = { it.id }) { msg ->
+                        FlowMessageBubble(
+                            msg = msg,
+                            onConfirm = { act -> onConfirmAction(msg, act) },
+                            onCancel = { onCancelAction(msg) }
+                        )
+                    }
+                    if (listening || thinking) {
+                        item(key = "live-indicator") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FlowOrb(listening = listening, thinking = thinking, amplitude = amplitude, size = 32.dp)
+                                Text(
+                                    if (listening) partialTranscript.ifBlank { "Listening…" } else "Working…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom composer (clean pill input + optional screen context chip + mic button)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = attachScreen,
+                    onClick = { attachScreen = !attachScreen },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text(if (attachScreen) "Screen attached" else "Read screen") }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = { Text("Ask Flow or run a command…") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(99.dp),
+                    modifier = Modifier.weight(1f),
+                    trailingIcon = {
+                        if (input.isNotBlank()) {
+                            IconButton(onClick = {
+                                val text = input.trim()
+                                input = ""
+                                onSubmitText(text, attachScreen)
+                                attachScreen = false
+                            }) {
+                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
+                            }
+                        }
+                    }
+                )
+                FilledIconButton(
+                    onClick = onToggleMic,
+                    modifier = Modifier.size(52.dp),
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Icon(
+                        if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                        contentDescription = if (listening) "Stop" else "Speak",
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowMessageBubble(
+    msg: FlowMessage,
+    onConfirm: (FlowAction) -> Unit,
+    onCancel: () -> Unit
+) {
+    when (msg.role) {
+        "user" -> {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.widthIn(max = 280.dp)
+                ) {
+                    Text(
+                        msg.text,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
+        "action" -> {
+            val ok = msg.actionOk
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = when (ok) {
+                        true -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        false -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
+                        null -> MaterialTheme.colorScheme.surface
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            when (ok) {
+                                true -> Icons.Rounded.CheckCircle
+                                false -> Icons.Rounded.ErrorOutline
+                                null -> Icons.Rounded.AutoAwesome
+                            },
+                            contentDescription = null,
+                            tint = when (ok) {
+                                true -> MaterialTheme.colorScheme.primary
+                                false -> MaterialTheme.colorScheme.error
+                                null -> MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            msg.badge.ifBlank { "Action" },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (msg.text.isNotBlank()) {
+                        Text(msg.text, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    msg.pendingAction?.let { act ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onConfirm(act) }, shape = RoundedCornerShape(99.dp)) {
+                                Text("Confirm")
+                            }
+                            OutlinedButton(onClick = onCancel, shape = RoundedCornerShape(99.dp)) {
+                                Text("Cancel")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        else -> {
+            Card(
+                shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.widthIn(max = 310.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (msg.badge.isNotBlank()) {
+                        Text(
+                            msg.badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(msg.text, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FlowOrb(
+    listening: Boolean,
+    thinking: Boolean,
+    amplitude: Float,
+    size: Dp
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val infinite = rememberInfiniteTransition(label = "flow-orb")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.92f,
+        targetValue = if (listening || thinking) 1.08f else 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (thinking) 700 else 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse"
+    )
+    val dynamicScale = if (listening) pulse + (amplitude * 0.16f) else pulse
+
+    Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val r = (this.size.minDimension / 2f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(primary.copy(alpha = 0.35f), tertiary.copy(alpha = 0.12f), Color.Transparent)
+                ),
+                radius = r * dynamicScale.coerceAtMost(1.05f)
+            )
+            drawCircle(
+                brush = Brush.linearGradient(colors = listOf(primary, tertiary)),
+                radius = r * 0.56f * dynamicScale.coerceIn(0.85f, 1.02f)
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.22f),
+                radius = r * 0.24f
+            )
+        }
+    }
+}
+
+@Composable
+private fun FlowSettingsSheet(
+    flowPrefs: FlowPrefs,
+    memories: List<FlowMemoryItem>,
+    onChange: (FlowPrefs) -> Unit,
+    onDeleteMemory: (String) -> Unit,
+    onOpenAssistantSettings: () -> Unit,
+    onClose: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text("Flow Assistant Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    "Separate from dictation settings. All keys stay on-device.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close")
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("AI Brain Provider", style = MaterialTheme.typography.titleSmall)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "auto" to "Auto",
+                    "groq" to "Groq",
+                    "gemini" to "Gemini",
+                    "nvidia" to "NVIDIA NIM",
+                    "custom" to "Custom",
+                    "local" to "Local AI"
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = flowPrefs.provider == id,
+                        onClick = { onChange(flowPrefs.copy(provider = id)) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = flowPrefs.provider == "groq" || flowPrefs.provider == "auto") {
+            OutlinedTextField(
+                value = flowPrefs.groqApiKeyOverride,
+                onValueChange = { onChange(flowPrefs.copy(groqApiKeyOverride = it)) },
+                label = { Text("Groq API Key (optional override)") },
+                placeholder = { Text("Reuses dictation Groq key if blank") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        AnimatedVisibility(visible = flowPrefs.provider == "gemini" || flowPrefs.provider == "auto") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = flowPrefs.geminiApiKey,
+                    onValueChange = { onChange(flowPrefs.copy(geminiApiKey = it)) },
+                    label = { Text("Gemini API Key") },
+                    placeholder = { Text("AIza...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = flowPrefs.geminiModel,
+                    onValueChange = { onChange(flowPrefs.copy(geminiModel = it)) },
+                    label = { Text("Gemini Model") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = flowPrefs.provider == "nvidia" || flowPrefs.provider == "auto") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = flowPrefs.nvidiaApiKey,
+                    onValueChange = { onChange(flowPrefs.copy(nvidiaApiKey = it)) },
+                    label = { Text("NVIDIA NIM API Key") },
+                    placeholder = { Text("nvapi-...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = flowPrefs.nvidiaModel,
+                    onValueChange = { onChange(flowPrefs.copy(nvidiaModel = it)) },
+                    label = { Text("NVIDIA Model") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = flowPrefs.provider == "custom" || flowPrefs.provider == "auto") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = flowPrefs.customBaseUrl,
+                    onValueChange = { onChange(flowPrefs.copy(customBaseUrl = it)) },
+                    label = { Text("Custom OpenAI-Compatible Base URL") },
+                    placeholder = { Text("https://api.example.com/v1") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = flowPrefs.customApiKey,
+                    onValueChange = { onChange(flowPrefs.copy(customApiKey = it)) },
+                    label = { Text("Custom API Key") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = flowPrefs.customModel,
+                    onValueChange = { onChange(flowPrefs.copy(customModel = it)) },
+                    label = { Text("Custom Model ID") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Spoken replies (TTS)", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Muted by default. Toggle on for voice feedback.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = flowPrefs.ttsEnabled,
+                onCheckedChange = { onChange(flowPrefs.copy(ttsEnabled = it)) }
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Confirm calls & texts", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Always show a 1-tap confirm card before external actions.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = flowPrefs.confirmSensitive,
+                onCheckedChange = { onChange(flowPrefs.copy(confirmSensitive = it)) }
+            )
+        }
+
+        FilledTonalButton(
+            onClick = onOpenAssistantSettings,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(99.dp)
+        ) {
+            Text("Set Flow as Default Digital Assistant (Optional)")
+        }
+
+        if (memories.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Local Memory (${memories.size})", style = MaterialTheme.typography.titleSmall)
+                memories.forEach { m ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(m.key, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(m.value, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        IconButton(onClick = { onDeleteMemory(m.key) }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Forget")
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+    }
+}
