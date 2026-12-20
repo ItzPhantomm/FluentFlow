@@ -683,7 +683,7 @@ private fun FluentFlowRoot(
         val screenText = if (attachScreen) FluentAccessibilityService.instance?.captureScreenText().orEmpty() else ""
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                flowBrain.ask(clean, flowPrefs, prefs, models, flowMemories, screenText)
+                flowBrain.ask(clean, flowPrefs, prefs, models, flowMemories, screenText, history = flowMessages)
             }
             flowThinking = false
             result.onSuccess { resp ->

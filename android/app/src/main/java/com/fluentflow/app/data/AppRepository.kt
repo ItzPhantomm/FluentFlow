@@ -302,10 +302,11 @@ class AppRepository(context: Context) {
         ttsEnabled = store.getBoolean("flow_tts_enabled", false),
         confirmSensitive = store.getBoolean("flow_confirm_sensitive", true),
         groqApiKeyOverride = store.getString("flow_groq_key", "") ?: "",
+        groqModel = store.getString("flow_groq_model", "llama-3.3-70b-versatile") ?: "llama-3.3-70b-versatile",
         geminiApiKey = store.getString("flow_gemini_key", "") ?: "",
         geminiModel = store.getString("flow_gemini_model", "gemini-2.5-flash") ?: "gemini-2.5-flash",
         nvidiaApiKey = store.getString("flow_nvidia_key", "") ?: "",
-        nvidiaModel = store.getString("flow_nvidia_model", "meta/llama-3.1-70b-instruct") ?: "meta/llama-3.1-70b-instruct",
+        nvidiaModel = store.getString("flow_nvidia_model", "meta/llama-3.3-70b-instruct") ?: "meta/llama-3.3-70b-instruct",
         customBaseUrl = store.getString("flow_custom_url", "") ?: "",
         customApiKey = store.getString("flow_custom_key", "") ?: "",
         customModel = store.getString("flow_custom_model", "gpt-4o-mini") ?: "gpt-4o-mini",
@@ -321,6 +322,7 @@ class AppRepository(context: Context) {
             .putBoolean("flow_tts_enabled", p.ttsEnabled)
             .putBoolean("flow_confirm_sensitive", p.confirmSensitive)
             .putString("flow_groq_key", p.groqApiKeyOverride)
+            .putString("flow_groq_model", p.groqModel)
             .putString("flow_gemini_key", p.geminiApiKey)
             .putString("flow_gemini_model", p.geminiModel)
             .putString("flow_nvidia_key", p.nvidiaApiKey)

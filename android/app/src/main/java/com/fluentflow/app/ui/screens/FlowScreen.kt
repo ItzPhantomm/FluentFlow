@@ -655,12 +655,34 @@ private fun FlowSettingsSheet(
 ) {
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var fetchingModels by remember { mutableStateOf(false) }
+    var fetchedModels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var fetchError by remember { mutableStateOf("") }
     val ctx = LocalContext.current
     val repo = remember { AppRepository(ctx) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val brainHelper = remember { com.fluentflow.app.flow.FlowBrain(ctx, com.fluentflow.app.model.ModelInstaller(ctx)) }
     var enrolling by remember { mutableStateOf(false) }
     var enrollStatus by remember { mutableStateOf("") }
     var sampleCount by remember { mutableStateOf(repo.loadVoiceprints().size) }
+
+    fun fetchModelsFor(providerId: String) {
+        fetchingModels = true
+        fetchError = ""
+        fetchedModels = emptyList()
+        scope.launch {
+            val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                brainHelper.fetchLiveModels(providerId, flowPrefs, repo.loadPrefs())
+            }
+            fetchingModels = false
+            res.onSuccess { list ->
+                fetchedModels = list
+                if (list.isEmpty()) fetchError = "No active models returned."
+            }.onFailure { err ->
+                fetchError = err.message ?: "Failed to fetch live models."
+            }
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -710,15 +732,32 @@ private fun FlowSettingsSheet(
         }
 
         AnimatedVisibility(visible = flowPrefs.provider == "groq" || flowPrefs.provider == "auto") {
-            OutlinedTextField(
-                value = flowPrefs.groqApiKeyOverride,
-                onValueChange = { onChange(flowPrefs.copy(groqApiKeyOverride = it)) },
-                label = { Text("Groq API Key (optional override)") },
-                placeholder = { Text("Reuses dictation Groq key if blank") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = flowPrefs.groqApiKeyOverride,
+                    onValueChange = { onChange(flowPrefs.copy(groqApiKeyOverride = it)) },
+                    label = { Text("Groq API Key (optional override)") },
+                    placeholder = { Text("Reuses dictation Groq key if blank") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = flowPrefs.groqModel,
+                    onValueChange = { onChange(flowPrefs.copy(groqModel = it)) },
+                    label = { Text("Groq Model ID") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FilledTonalButton(
+                    onClick = { fetchModelsFor("groq") },
+                    enabled = !fetchingModels,
+                    shape = RoundedCornerShape(99.dp)
+                ) {
+                    Text(if (fetchingModels) "Fetching…" else "Fetch Live Groq Models")
+                }
+            }
         }
 
         AnimatedVisibility(visible = flowPrefs.provider == "gemini" || flowPrefs.provider == "auto") {
@@ -735,7 +774,7 @@ private fun FlowSettingsSheet(
                 OutlinedTextField(
                     value = flowPrefs.geminiModel,
                     onValueChange = { onChange(flowPrefs.copy(geminiModel = it)) },
-                    label = { Text("Gemini Model") },
+                    label = { Text("Gemini Model ID") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -744,13 +783,20 @@ private fun FlowSettingsSheet(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash").forEach { m ->
+                    listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash").forEach { m ->
                         FilterChip(
                             selected = flowPrefs.geminiModel == m,
                             onClick = { onChange(flowPrefs.copy(geminiModel = m)) },
                             label = { Text(m) }
                         )
                     }
+                }
+                FilledTonalButton(
+                    onClick = { fetchModelsFor("gemini") },
+                    enabled = !fetchingModels,
+                    shape = RoundedCornerShape(99.dp)
+                ) {
+                    Text(if (fetchingModels) "Fetching…" else "Fetch Live Gemini Models")
                 }
             }
         }
@@ -769,27 +815,23 @@ private fun FlowSettingsSheet(
                 OutlinedTextField(
                     value = flowPrefs.nvidiaModel,
                     onValueChange = { onChange(flowPrefs.copy(nvidiaModel = it)) },
-                    label = { Text("NVIDIA Model") },
+                    label = { Text("NVIDIA NIM Model ID (editable)") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                FilledTonalButton(
+                    onClick = { fetchModelsFor("nvidia") },
+                    enabled = !fetchingModels,
+                    shape = RoundedCornerShape(99.dp)
                 ) {
-                    listOf(
-                        "meta/llama-3.1-8b-instruct",
-                        "meta/llama-3.1-70b-instruct",
-                        "nvidia/llama-3.1-nemotron-70b-instruct"
-                    ).forEach { m ->
-                        FilterChip(
-                            selected = flowPrefs.nvidiaModel == m,
-                            onClick = { onChange(flowPrefs.copy(nvidiaModel = m)) },
-                            label = { Text(m.substringAfter("/")) }
-                        )
-                    }
+                    Text(if (fetchingModels) "Fetching live NIM models…" else "Fetch Live NVIDIA Models")
                 }
+                Text(
+                    "Tip: tap Fetch to load ONLY models active on your account (avoids EOL errors).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -885,6 +927,51 @@ private fun FlowSettingsSheet(
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = fetchedModels.isNotEmpty() || fetchError.isNotBlank()) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (fetchError.isNotBlank()) {
+                        Text(fetchError, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text("Tap a live model to apply (${fetchedModels.size} found):", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            fetchedModels.forEach { m ->
+                                val active = when (flowPrefs.provider) {
+                                    "nvidia" -> flowPrefs.nvidiaModel == m
+                                    "gemini" -> flowPrefs.geminiModel == m
+                                    "groq" -> flowPrefs.groqModel == m
+                                    "custom" -> flowPrefs.customModel == m
+                                    else -> flowPrefs.nvidiaModel == m || flowPrefs.geminiModel == m || flowPrefs.groqModel == m
+                                }
+                                FilterChip(
+                                    selected = active,
+                                    onClick = {
+                                        val updated = when {
+                                            flowPrefs.provider == "nvidia" || m.contains("/") -> flowPrefs.copy(nvidiaModel = m)
+                                            flowPrefs.provider == "gemini" || m.startsWith("gemini") -> flowPrefs.copy(geminiModel = m)
+                                            flowPrefs.provider == "groq" -> flowPrefs.copy(groqModel = m)
+                                            flowPrefs.provider == "custom" -> flowPrefs.copy(customModel = m)
+                                            else -> flowPrefs.copy(nvidiaModel = m)
+                                        }
+                                        repo.saveFlowPrefs(updated)
+                                        onChange(updated)
+                                        fetchedModels = emptyList()
+                                    },
+                                    label = { Text(m.substringAfter("/")) }
+                                )
                             }
                         }
                     }

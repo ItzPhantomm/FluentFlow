@@ -50,11 +50,16 @@ class FlowBrain(
         appPrefs: AppPrefs,
         installedModels: List<ModelEntry>,
         memories: List<FlowMemoryItem>,
-        screenContext: String = ""
+        screenContext: String = "",
+        history: List<FlowMessage> = emptyList()
     ): Result<FlowBrainResponse> = runCatching {
         val memBlock = if (memories.isEmpty()) "" else "\nLocal memory:\n" + memories.take(15).joinToString("\n") { "- ${it.key}: ${it.value}" }
         val screenBlock = if (screenContext.isBlank()) "" else "\nCurrent screen text (user opted in):\n${screenContext.take(1800)}"
         val fullUser = "$userText$memBlock$screenBlock"
+        val recentTurns = history
+            .filter { it.role == "user" || it.role == "assistant" }
+            .takeLast(6)
+            .map { it.role to it.text.take(600) }
 
         val groqKey = flowPrefs.groqApiKeyOverride.ifBlank { appPrefs.groqApiKey }.trim()
         val geminiKey = flowPrefs.geminiApiKey.trim()
@@ -80,61 +85,51 @@ class FlowBrain(
                 when (p) {
                     "groq" -> if (groqKey.isNotBlank()) {
                         attemptedAny = true
+                        val modelId = flowPrefs.groqModel.trim().ifBlank { "llama-3.3-70b-versatile" }
                         val raw = postOpenAiChat(
                             url = "https://api.groq.com/openai/v1/chat/completions",
                             apiKey = groqKey,
-                            model = "llama-3.3-70b-versatile",
-                            userContent = fullUser
+                            model = modelId,
+                            userContent = fullUser,
+                            recentTurns = recentTurns
                         )
-                        return@runCatching parseStructured(raw, "Groq")
+                        return@runCatching parseStructured(raw, "Groq · ${modelId.substringAfter('/')}")
                     }
                     "gemini" -> if (geminiKey.isNotBlank()) {
                         attemptedAny = true
+                        val modelId = flowPrefs.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
                         val raw = postGemini(
                             apiKey = geminiKey,
-                            model = flowPrefs.geminiModel.trim().ifBlank { "gemini-2.5-flash" },
-                            userContent = fullUser
+                            model = modelId,
+                            userContent = fullUser,
+                            recentTurns = recentTurns
                         )
-                        return@runCatching parseStructured(raw, "Gemini")
+                        return@runCatching parseStructured(raw, "Gemini · $modelId")
                     }
                     "nvidia" -> if (nvidiaKey.isNotBlank()) {
                         attemptedAny = true
-                        val primaryModel = flowPrefs.nvidiaModel.trim().ifBlank { "meta/llama-3.1-70b-instruct" }
-                        val candidates = listOf(
-                            primaryModel,
-                            "meta/llama-3.1-8b-instruct",
-                            "meta/llama-3.1-70b-instruct"
-                        ).distinct()
-                        var nvidiaErr: Throwable? = null
-                        for (m in candidates) {
-                            try {
-                                val raw = postOpenAiChat(
-                                    url = "https://integrate.api.nvidia.com/v1/chat/completions",
-                                    apiKey = nvidiaKey,
-                                    model = m,
-                                    userContent = fullUser
-                                )
-                                return@runCatching parseStructured(raw, "NVIDIA NIM")
-                            } catch (e: Throwable) {
-                                nvidiaErr = e
-                                val em = e.message.orEmpty().lowercase()
-                                if (!em.contains("function") && !em.contains("not found") && !em.contains("404") && !em.contains("400")) {
-                                    throw e
-                                }
-                            }
-                        }
-                        throw (nvidiaErr ?: error("NVIDIA NIM model unavailable — pick another model preset in Flow Settings."))
+                        val modelId = flowPrefs.nvidiaModel.trim().ifBlank { "meta/llama-3.3-70b-instruct" }
+                        val raw = postOpenAiChat(
+                            url = "https://integrate.api.nvidia.com/v1/chat/completions",
+                            apiKey = nvidiaKey,
+                            model = modelId,
+                            userContent = fullUser,
+                            recentTurns = recentTurns
+                        )
+                        return@runCatching parseStructured(raw, "NVIDIA · ${modelId.substringAfter('/')}")
                     }
                     "custom" -> if (customUrl.isNotBlank()) {
                         attemptedAny = true
                         val endpoint = if (customUrl.endsWith("/chat/completions")) customUrl else "${customUrl.trimEnd('/')}/chat/completions"
+                        val modelId = flowPrefs.customModel.trim().ifBlank { "gpt-4o-mini" }
                         val raw = postOpenAiChat(
                             url = endpoint,
                             apiKey = flowPrefs.customApiKey.trim(),
-                            model = flowPrefs.customModel.trim().ifBlank { "gpt-4o-mini" },
-                            userContent = fullUser
+                            model = modelId,
+                            userContent = fullUser,
+                            recentTurns = recentTurns
                         )
-                        return@runCatching parseStructured(raw, "Custom AI")
+                        return@runCatching parseStructured(raw, "Custom · $modelId")
                     }
                     "local" -> if (localModel != null) {
                         attemptedAny = true
@@ -175,22 +170,104 @@ class FlowBrain(
         )
     }
 
+    fun fetchLiveModels(
+        provider: String,
+        flowPrefs: FlowPrefs,
+        appPrefs: AppPrefs
+    ): Result<List<String>> = runCatching {
+        val url: String
+        val bearer: String
+        when (provider) {
+            "groq" -> {
+                bearer = flowPrefs.groqApiKeyOverride.ifBlank { appPrefs.groqApiKey }.trim()
+                if (bearer.isBlank()) error("Enter your Groq API key first.")
+                url = "https://api.groq.com/openai/v1/models"
+            }
+            "nvidia" -> {
+                bearer = flowPrefs.nvidiaApiKey.trim()
+                if (bearer.isBlank()) error("Enter your NVIDIA NIM API key first.")
+                url = "https://integrate.api.nvidia.com/v1/models"
+            }
+            "gemini" -> {
+                val key = flowPrefs.geminiApiKey.trim()
+                if (key.isBlank()) error("Enter your Gemini API key first.")
+                val conn = (URL("https://generativelanguage.googleapis.com/v1beta/models?key=$key").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    setRequestProperty("User-Agent", "FluentFlow/3.4 (Android)")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                conn.disconnect()
+                if (code !in 200..299) error("Gemini HTTP $code: ${body.take(140)}")
+                val arr = JSONObject(body).optJSONArray("models") ?: JSONArray()
+                val ids = buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val methods = o.optJSONArray("supportedGenerationMethods")?.toString().orEmpty()
+                        if (methods.contains("generateContent")) {
+                            val name = o.optString("name").removePrefix("models/")
+                            if (name.isNotBlank()) add(name)
+                        }
+                    }
+                }
+                return@runCatching ids.sorted().take(40)
+            }
+            "custom" -> {
+                val base = flowPrefs.customBaseUrl.trim().trimEnd('/')
+                if (base.isBlank()) error("Enter your Custom Base URL first.")
+                val clean = if (base.endsWith("/chat/completions")) base.removeSuffix("/chat/completions") else base
+                url = "$clean/models"
+                bearer = flowPrefs.customApiKey.trim()
+            }
+            else -> error("Select Groq, Gemini, NVIDIA NIM, or Custom first.")
+        }
+
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            setRequestProperty("User-Agent", "FluentFlow/3.4 (Android)")
+            setRequestProperty("Accept", "application/json")
+            if (bearer.isNotBlank()) setRequestProperty("Authorization", "Bearer $bearer")
+        }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        conn.disconnect()
+        if (code !in 200..299) error("HTTP $code: ${body.take(140)}")
+        val arr = JSONObject(body).optJSONArray("data") ?: JSONArray()
+        val ids = buildList {
+            for (i in 0 until arr.length()) {
+                val id = arr.optJSONObject(i)?.optString("id").orEmpty()
+                if (id.isNotBlank() && !id.contains("embed", true) && !id.contains("whisper", true)) {
+                    add(id)
+                }
+            }
+        }
+        ids.sorted().take(60)
+    }
+
     private fun postOpenAiChat(
         url: String,
         apiKey: String,
         model: String,
-        userContent: String
+        userContent: String,
+        recentTurns: List<Pair<String, String>> = emptyList()
     ): String {
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", systemPrompt))
+        recentTurns.forEach { (r, t) ->
+            messages.put(JSONObject().put("role", r).put("content", t))
+        }
+        messages.put(JSONObject().put("role", "user").put("content", userContent))
+
         val body = JSONObject()
             .put("model", model)
             .put("temperature", 0.25)
             .put("max_tokens", 512)
-            .put(
-                "messages",
-                JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", systemPrompt))
-                    .put(JSONObject().put("role", "user").put("content", userContent))
-            )
+            .put("messages", messages)
             .toString()
 
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -228,22 +305,29 @@ class FlowBrain(
     private fun postGemini(
         apiKey: String,
         model: String,
-        userContent: String
+        userContent: String,
+        recentTurns: List<Pair<String, String>> = emptyList()
     ): String {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val contents = JSONArray()
+        recentTurns.forEach { (r, t) ->
+            contents.put(
+                JSONObject()
+                    .put("role", if (r == "assistant") "model" else "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", t)))
+            )
+        }
+        contents.put(
+            JSONObject()
+                .put("role", "user")
+                .put("parts", JSONArray().put(JSONObject().put("text", userContent)))
+        )
         val primaryBody = JSONObject()
             .put(
                 "system_instruction",
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
             )
-            .put(
-                "contents",
-                JSONArray().put(
-                    JSONObject()
-                        .put("role", "user")
-                        .put("parts", JSONArray().put(JSONObject().put("text", userContent)))
-                )
-            )
+            .put("contents", contents)
             .put("generationConfig", JSONObject().put("temperature", 0.25))
             .toString()
 
