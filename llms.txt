@@ -1,0 +1,34 @@
+# FluentFlow
+
+> Open-source, offline-first Android voice dictation and text-polishing app powered by a native Rust core (v0.2.0), on-device whisper.cpp (1.9.6-dev), optional MediaPipe GenAI (.task) LLMs, and Jetpack Compose (Material 3 / Brand theme). Apache-2.0 licensed.
+
+## Primary Documentation
+- [README](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/README.md): Overview, v2.4.0 features, privacy model, dependencies, build instructions
+- [ARCHITECTURE](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/ARCHITECTURE.md): Full file-by-file technical audit map
+- [Latest Release](https://github.com/ItzPhantomm/FluentFlow/releases/latest): APK download and changelog
+
+## Rust Core (`rust/fluentflow-core`)
+- [lib.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/lib.rs): JNI exports and unit tests
+- [pipeline.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/pipeline.rs): Text cleanup, self-corrections, spoken commands, 8 writing styles including Code/Terminal mode
+- [dictionary.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/dictionary.rs): Longest-match custom dictionary and snippet replacement
+- [audio.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/audio.rs): PCM16 speech activity analyzer
+- [model.rs](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/rust/fluentflow-core/src/model.rs): Categorized model catalog and Gemma prompt builder
+
+## Android Speech & Native Code
+- [whisper_jni.cpp](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/cpp/whisper_jni.cpp): On-device whisper.cpp 1.9.6-dev JNI wrapper
+- [WhisperController.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/audio/WhisperController.kt): Local Whisper audio recording and transcription controller
+- [CloudWhisperController.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/audio/CloudWhisperController.kt): VPS, Cloudflare Workers AI, and Groq STT client plus live latency/auth health probe
+- [SpeechController.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/audio/SpeechController.kt): Android SpeechRecognizer controller with strict pause timer and accent auto-detect
+- [NativeBridge.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/core/NativeBridge.kt): Kotlin JNI bridge, snippet template expansion, and per-app style resolution
+
+## Android Services, IME & Data
+- [FloatingBubbleService.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/overlay/FloatingBubbleService.kt): Overlay floating pill with all 5 engines and auto-fallback
+- [FluentAccessibilityService.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/overlay/FluentAccessibilityService.kt): Editable field injection, Discord placeholder stripping, and password-field guard
+- [FluentFlowVoiceIme.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/ime/FluentFlowVoiceIme.kt): Direct InputConnection.commitText() Voice Keyboard for Termux/terminals
+- [FluentTileService.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/overlay/FluentTileService.kt): Android Quick Settings tile
+- [AppRepository.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/data/AppRepository.kt): SharedPreferences persistence, FlowStats, per-app rules, and key-free JSON backup/restore
+- [AppUpdater.kt](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/android/app/src/main/java/com/fluentflow/app/update/AppUpdater.kt): GitHub release updater
+
+## Optional Self-Hosted Backends
+- [site/server.py](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/site/server.py): Zero-retention VPS whisper-cli server with X-App-Key auth and CPU cap
+- [cloudflare/worker.js](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/cloudflare/worker.js): Cloudflare Workers AI Whisper proxy with APP_API_KEY secret
