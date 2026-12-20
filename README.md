@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ItzPhantomm/FluentFlow/releases/latest"><strong>Download Latest APK (v3.5.0)</strong></a> ·
+  <a href="https://github.com/ItzPhantomm/FluentFlow/releases/latest"><strong>Download Latest APK (v3.6.0)</strong></a> ·
   <a href="./ARCHITECTURE.md">Architecture Deep-Dive</a> ·
   <a href="./llms.txt">AI / LLM Audit Index (llms.txt)</a>
 </p>
@@ -31,11 +31,11 @@ FluentFlow combines a fast, Apache-2.0 **Wispr Flow alternative** with **Flow** 
 
 ---
 
-## Meet `Flow` — Jarvis-Style Android AI Assistant (`v3.5.0`)
+## Meet `Flow` — Jarvis-Style Android AI Assistant (`v3.6.0`)
 
-- **Real Google-Assistant-Inspired Bottom Deck:** Pure obsidian surface (`#050811`), sweeping **Cobalt → Cyan luminous top edge beam**, crisp 4-point Flow spark mark, vector glyph controls, and system-wide `WindowManager.TYPE_APPLICATION_OVERLAY` (works **over any app**, bypassing Android 10–15 background launch blocks).
+- **Custom `Flow` Assistant Deck & System-Wide Overlay:** Pure obsidian (`#000000`) rising into a deep cobalt bottom glow, hollow rotating blue/cyan ribbon orb, muted `Hello Flow` greeting, bold `How can I help you today?` headline, and frosted `Ask anything…` pill with a 5-bar voice waveform. Works over any app via `WindowManager.TYPE_APPLICATION_OVERLAY` (bypassing Android 10–15 background launch blocks).
 - **Live Voice Mode:** Fullscreen hands-free conversation loop (**Listen → Think → Speak → Auto-Listen**).
-- **Model Reasoning Effort & Collapsible Trace:** Select **`Off` / `Low` / `Medium` / `High`** reasoning inside Flow Settings. Tap **`▸ Thought process · 1.2s`** above any reply to inspect `<think>`, `reasoning_content`, or Gemini `thought: true` traces cleanly without clutter.
+- **Model Reasoning Effort & Clean Expandable Trace:** Select **`Off` / `Low` / `Medium` / `High`** reasoning inside Flow Settings. Replies with thinking traces show a flat, full-width **`Reasoning · 1.2s` / `Show` / `Hide`** row that expands `<think>`, `reasoning_content`, or Gemini `thought: true` traces cleanly.
 - **Full Markdown Rendering:** Headings, bullet lists, **bold**, *italic*, `` `inline code` `` pills, and scrollable fenced code blocks render cleanly inside Flow chat & overlay.
 - **Fetch Live Models Picker:** Pulls **only active, non-EOL models** directly from **NVIDIA NIM**, **Gemini**, **Groq**, or **Custom** `/models` endpoints — no dead hardcoded fallbacks.
 - **Multi-Turn Memory:** Sends recent conversation turns so follow-ups work naturally.
