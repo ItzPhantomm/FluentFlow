@@ -74,10 +74,12 @@ class FlowBrain(
         }
 
         var lastError: Throwable? = null
+        var attemptedAny = false
         for (p in order) {
             try {
                 when (p) {
                     "groq" -> if (groqKey.isNotBlank()) {
+                        attemptedAny = true
                         val raw = postOpenAiChat(
                             url = "https://api.groq.com/openai/v1/chat/completions",
                             apiKey = groqKey,
@@ -87,33 +89,37 @@ class FlowBrain(
                         return@runCatching parseStructured(raw, "Groq")
                     }
                     "gemini" -> if (geminiKey.isNotBlank()) {
+                        attemptedAny = true
                         val raw = postGemini(
                             apiKey = geminiKey,
-                            model = flowPrefs.geminiModel.ifBlank { "gemini-2.5-flash" },
+                            model = flowPrefs.geminiModel.trim().ifBlank { "gemini-2.5-flash" },
                             userContent = fullUser
                         )
                         return@runCatching parseStructured(raw, "Gemini")
                     }
                     "nvidia" -> if (nvidiaKey.isNotBlank()) {
+                        attemptedAny = true
                         val raw = postOpenAiChat(
                             url = "https://integrate.api.nvidia.com/v1/chat/completions",
                             apiKey = nvidiaKey,
-                            model = flowPrefs.nvidiaModel.ifBlank { "meta/llama-3.3-70b-instruct" },
+                            model = flowPrefs.nvidiaModel.trim().ifBlank { "meta/llama-3.3-70b-instruct" },
                             userContent = fullUser
                         )
                         return@runCatching parseStructured(raw, "NVIDIA NIM")
                     }
                     "custom" -> if (customUrl.isNotBlank()) {
+                        attemptedAny = true
                         val endpoint = if (customUrl.endsWith("/chat/completions")) customUrl else "${customUrl.trimEnd('/')}/chat/completions"
                         val raw = postOpenAiChat(
                             url = endpoint,
                             apiKey = flowPrefs.customApiKey.trim(),
-                            model = flowPrefs.customModel.ifBlank { "gpt-4o-mini" },
+                            model = flowPrefs.customModel.trim().ifBlank { "gpt-4o-mini" },
                             userContent = fullUser
                         )
                         return@runCatching parseStructured(raw, "Custom AI")
                     }
                     "local" -> if (localModel != null) {
+                        attemptedAny = true
                         val raw = runLocalMediaPipe(localModel, fullUser)
                         return@runCatching parseStructured(raw, localModel.displayName)
                     }
@@ -123,9 +129,31 @@ class FlowBrain(
             }
         }
 
-        val hint = lastError?.message?.let { "Last error: $it\n" }.orEmpty()
+        if (attemptedAny && lastError != null) {
+            error("AI request failed: ${lastError.message ?: "Unknown provider error"}")
+        }
         error(
-            "${hint}No AI brain ready yet. Add a Groq, Gemini, NVIDIA NIM, or Custom API key in Flow Settings — or install a local Text AI model. Offline device commands (flashlight, timer, alarm, open app, volume, memory) already work instantly!"
+            "No AI provider key or local model configured for '${flowPrefs.provider}'. Add a Groq, Gemini, NVIDIA NIM, or Custom API key — or install a Local Text AI model below in Flow Settings."
+        )
+    }
+
+    fun testConnection(
+        flowPrefs: FlowPrefs,
+        appPrefs: AppPrefs,
+        installedModels: List<ModelEntry>
+    ): Pair<Boolean, String> {
+        val startNs = System.nanoTime()
+        val res = ask(
+            userText = "Reply with exact JSON: {\"reply\":\"OK\",\"actions\":[]}",
+            flowPrefs = flowPrefs,
+            appPrefs = appPrefs,
+            installedModels = installedModels,
+            memories = emptyList()
+        )
+        val ms = (System.nanoTime() - startNs) / 1_000_000L
+        return res.fold(
+            onSuccess = { true to "${it.providerUsed} ready · ${ms} ms" },
+            onFailure = { false to (it.message ?: "Connection failed") }
         )
     }
 
@@ -152,6 +180,8 @@ class FlowBrain(
             connectTimeout = 10_000
             readTimeout = 30_000
             doOutput = true
+            setRequestProperty("User-Agent", "FluentFlow/3.1 (Android)")
+            setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json")
             if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
         }
@@ -199,6 +229,8 @@ class FlowBrain(
             connectTimeout = 10_000
             readTimeout = 30_000
             doOutput = true
+            setRequestProperty("User-Agent", "FluentFlow/3.1 (Android)")
+            setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json")
         }
         conn.outputStream.use { it.write(body.toByteArray()) }

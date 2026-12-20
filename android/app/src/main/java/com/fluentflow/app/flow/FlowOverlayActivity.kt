@@ -95,6 +95,9 @@ class FlowOverlayActivity : ComponentActivity() {
             fun handleQuery(text: String, attachScreen: Boolean) {
                 val clean = text.trim()
                 if (clean.isEmpty()) return
+                appPrefs = repo.loadPrefs()
+                flowPrefs = repo.loadFlowPrefs()
+                memories = repo.loadFlowMemory()
                 messages = messages + FlowMessage(UUID.randomUUID().toString(), "user", clean)
 
                 val instant = NativeBridge.parseIntent(clean)
@@ -263,7 +266,15 @@ class FlowOverlayActivity : ComponentActivity() {
                                     else it
                                 }
                             },
-                            onClearChat = { messages = emptyList() }
+                            onClearChat = { messages = emptyList() },
+                            onTestBrain = { cb ->
+                                scope.launch {
+                                    val (ok, msg) = withContext(Dispatchers.IO) {
+                                        brain.testConnection(repo.loadFlowPrefs(), repo.loadPrefs(), NativeBridge.models())
+                                    }
+                                    cb(ok, msg)
+                                }
+                            }
                         )
                     }
                 }

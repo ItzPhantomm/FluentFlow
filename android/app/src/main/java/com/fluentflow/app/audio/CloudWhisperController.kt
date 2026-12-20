@@ -153,8 +153,8 @@ class CloudWhisperController(
 
             val result = runCatching {
                 when (provider) {
-                    RemoteSttProvider.VPS -> postRawWav(endpointUrl.trim(), wavBytes, lang, apiKey.trim())
-                    RemoteSttProvider.CLOUDFLARE -> postRawWav(endpointUrl.trim(), wavBytes, lang, apiKey.trim())
+                    RemoteSttProvider.VPS -> postRawWav(normalizeTranscribeUrl(endpointUrl, "/api/transcribe"), wavBytes, lang, apiKey.trim())
+                    RemoteSttProvider.CLOUDFLARE -> postRawWav(normalizeTranscribeUrl(endpointUrl, "/transcribe"), wavBytes, lang, apiKey.trim())
                     RemoteSttProvider.GROQ -> postGroqWhisper(apiKey.trim(), wavBytes, lang)
                 }
             }
@@ -174,12 +174,22 @@ class CloudWhisperController(
         recording.set(false)
     }
 
+    private fun normalizeTranscribeUrl(raw: String, suffix: String): String {
+        val u = raw.trim().trimEnd('/')
+        return when {
+            u.endsWith("/api/transcribe") || u.endsWith("/transcribe") -> u
+            else -> "$u$suffix"
+        }
+    }
+
     private fun postRawWav(urlStr: String, wavBytes: ByteArray, lang: String, appKey: String): String {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
             readTimeout = 45_000
             doOutput = true
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "audio/wav")
             setRequestProperty("Content-Length", wavBytes.size.toString())
             setRequestProperty("X-Language", lang)
@@ -206,6 +216,8 @@ class CloudWhisperController(
             connectTimeout = 10_000
             readTimeout = 30_000
             doOutput = true
+            setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Accept", "application/json")
             setRequestProperty("Authorization", "Bearer $apiKey")
             setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
         }
@@ -270,6 +282,8 @@ class CloudWhisperController(
     }
 
     companion object {
+        private const val USER_AGENT = "FluentFlow/3.1 (Android)"
+
         fun testEndpoint(
             provider: RemoteSttProvider,
             endpointUrl: String,
@@ -313,6 +327,8 @@ class CloudWhisperController(
                         requestMethod = "GET"
                         connectTimeout = 8_000
                         readTimeout = 8_000
+                        setRequestProperty("User-Agent", USER_AGENT)
+                        setRequestProperty("Accept", "application/json")
                         if (provider == RemoteSttProvider.GROQ) {
                             setRequestProperty("Authorization", "Bearer $trimmedKey")
                         } else if (trimmedKey.isNotBlank()) {

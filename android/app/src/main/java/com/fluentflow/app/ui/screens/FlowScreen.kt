@@ -3,11 +3,16 @@ package com.fluentflow.app.ui.screens
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,10 +42,13 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
@@ -53,6 +61,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -70,17 +79,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.fluentflow.app.core.ModelEntry
 import com.fluentflow.app.flow.FlowAction
 import com.fluentflow.app.flow.FlowMemoryItem
 import com.fluentflow.app.flow.FlowMessage
 import com.fluentflow.app.flow.FlowPrefs
+import com.fluentflow.app.model.DownloadProgress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,7 +113,14 @@ fun FlowScreen(
     onToggleMic: () -> Unit,
     onConfirmAction: (FlowMessage, FlowAction) -> Unit,
     onCancelAction: (FlowMessage) -> Unit,
-    onClearChat: () -> Unit
+    onClearChat: () -> Unit,
+    localModels: List<ModelEntry> = emptyList(),
+    installedIds: Set<String> = emptySet(),
+    downloadState: DownloadProgress? = null,
+    onDownloadModel: (ModelEntry) -> Unit = {},
+    onCancelDownload: () -> Unit = {},
+    onDeleteModel: (ModelEntry) -> Unit = {},
+    onTestBrain: ((Boolean, String) -> Unit) -> Unit = {}
 ) {
     val context = LocalContext.current
     var input by remember { mutableStateOf("") }
@@ -123,8 +144,15 @@ fun FlowScreen(
             FlowSettingsSheet(
                 flowPrefs = flowPrefs,
                 memories = memories,
+                localModels = localModels,
+                installedIds = installedIds,
+                downloadState = downloadState,
                 onChange = onFlowPrefsChange,
                 onDeleteMemory = onDeleteMemory,
+                onDownloadModel = onDownloadModel,
+                onCancelDownload = onCancelDownload,
+                onDeleteModel = onDeleteModel,
+                onTestBrain = onTestBrain,
                 onOpenAssistantSettings = {
                     runCatching {
                         context.startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
@@ -256,11 +284,13 @@ fun FlowScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(messages, key = { it.id }) { msg ->
-                        FlowMessageBubble(
-                            msg = msg,
-                            onConfirm = { act -> onConfirmAction(msg, act) },
-                            onCancel = { onCancelAction(msg) }
-                        )
+                        Box(modifier = Modifier.animateItem()) {
+                            FlowMessageBubble(
+                                msg = msg,
+                                onConfirm = { act -> onConfirmAction(msg, act) },
+                                onCancel = { onCancelAction(msg) }
+                            )
+                        }
                     }
                     if (listening || thinking) {
                         item(key = "live-indicator") {
@@ -322,19 +352,51 @@ fun FlowScreen(
                         }
                     }
                 )
-                FilledIconButton(
-                    onClick = onToggleMic,
-                    modifier = Modifier.size(52.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                ) {
-                    Icon(
-                        if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                        contentDescription = if (listening) "Stop" else "Speak",
-                        tint = Color.White
-                    )
+                val micColor by animateColorAsState(
+                    targetValue = if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    animationSpec = tween(220),
+                    label = "micColor"
+                )
+                val micScale by animateFloatAsState(
+                    targetValue = if (listening) 1.06f + (amplitude * 0.14f) else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                    label = "micScale"
+                )
+                Box(contentAlignment = Alignment.Center) {
+                    if (listening) {
+                        val pulseInf = rememberInfiniteTransition(label = "micPulse")
+                        val ringScale by pulseInf.animateFloat(
+                            initialValue = 1f,
+                            targetValue = 1.42f,
+                            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Restart),
+                            label = "ringScale"
+                        )
+                        val ringAlpha by pulseInf.animateFloat(
+                            initialValue = 0.45f,
+                            targetValue = 0f,
+                            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Restart),
+                            label = "ringAlpha"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .scale(ringScale)
+                                .clip(CircleShape)
+                                .background(micColor.copy(alpha = ringAlpha))
+                        )
+                    }
+                    FilledIconButton(
+                        onClick = onToggleMic,
+                        modifier = Modifier.size(52.dp).scale(micScale),
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = micColor)
+                    ) {
+                        Icon(
+                            if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            contentDescription = if (listening) "Stop" else "Speak",
+                            tint = Color.White
+                        )
+                    }
                 }
             }
         }
@@ -450,13 +512,19 @@ private fun FlowOrb(
     val tertiary = MaterialTheme.colorScheme.tertiary
     val infinite = rememberInfiniteTransition(label = "flow-orb")
     val pulse by infinite.animateFloat(
-        initialValue = 0.92f,
-        targetValue = if (listening || thinking) 1.08f else 1.0f,
+        initialValue = 0.90f,
+        targetValue = if (listening || thinking) 1.08f else 1.02f,
         animationSpec = infiniteRepeatable(
-            animation = tween(if (thinking) 700 else 1500, easing = FastOutSlowInEasing),
+            animation = tween(if (thinking) 650 else 1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse"
+    )
+    val sweepAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+        label = "sweep"
     )
     val dynamicScale = if (listening) pulse + (amplitude * 0.16f) else pulse
 
@@ -465,17 +533,26 @@ private fun FlowOrb(
             val r = (this.size.minDimension / 2f)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(primary.copy(alpha = 0.35f), tertiary.copy(alpha = 0.12f), Color.Transparent)
+                    colors = listOf(primary.copy(alpha = 0.36f), tertiary.copy(alpha = 0.14f), Color.Transparent)
                 ),
-                radius = r * dynamicScale.coerceAtMost(1.05f)
+                radius = r * dynamicScale.coerceAtMost(1.04f)
             )
             drawCircle(
                 brush = Brush.linearGradient(colors = listOf(primary, tertiary)),
-                radius = r * 0.56f * dynamicScale.coerceIn(0.85f, 1.02f)
+                radius = r * 0.56f * dynamicScale.coerceIn(0.84f, 1.0f)
             )
+            if (thinking || listening) {
+                drawArc(
+                    brush = Brush.sweepGradient(listOf(Color.Transparent, tertiary, Color.White.copy(alpha = 0.9f), primary)),
+                    startAngle = sweepAngle,
+                    sweepAngle = if (thinking) 130f else 90f,
+                    useCenter = false,
+                    style = Stroke(width = (r * 0.08f).coerceAtLeast(3f), cap = StrokeCap.Round)
+                )
+            }
             drawCircle(
-                color = Color.White.copy(alpha = 0.22f),
-                radius = r * 0.24f
+                color = Color.White.copy(alpha = 0.24f),
+                radius = r * 0.22f
             )
         }
     }
@@ -485,11 +562,20 @@ private fun FlowOrb(
 private fun FlowSettingsSheet(
     flowPrefs: FlowPrefs,
     memories: List<FlowMemoryItem>,
+    localModels: List<ModelEntry>,
+    installedIds: Set<String>,
+    downloadState: DownloadProgress?,
     onChange: (FlowPrefs) -> Unit,
     onDeleteMemory: (String) -> Unit,
+    onDownloadModel: (ModelEntry) -> Unit,
+    onCancelDownload: () -> Unit,
+    onDeleteModel: (ModelEntry) -> Unit,
+    onTestBrain: ((Boolean, String) -> Unit) -> Unit,
     onOpenAssistantSettings: () -> Unit,
     onClose: () -> Unit
 ) {
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -620,6 +706,102 @@ private fun FlowSettingsSheet(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = flowPrefs.provider == "local" || flowPrefs.provider == "auto") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Local Text AI Models (.task)", style = MaterialTheme.typography.titleSmall)
+                val textModels = localModels.filter { it.category == "text" && it.id != "fluentflow-rust-fast" }
+                if (textModels.isEmpty()) {
+                    Text(
+                        "No downloadable local LLM models found.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    textModels.forEach { model ->
+                        val installed = installedIds.contains(model.id)
+                        val isDl = downloadState?.modelId == model.id && downloadState.error == null && !downloadState.done
+                        Card(
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (installed) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            )
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(model.displayName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (installed) "Installed · Ready offline" else "${model.format} · ~${model.sizeMb} MB",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (installed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    when {
+                                        isDl -> IconButton(onClick = onCancelDownload) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Cancel")
+                                        }
+                                        installed -> IconButton(onClick = { onDeleteModel(model) }) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Remove")
+                                        }
+                                        else -> FilledTonalButton(
+                                            onClick = { onDownloadModel(model) },
+                                            shape = RoundedCornerShape(99.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.size(4.dp))
+                                            Text("Get")
+                                        }
+                                    }
+                                }
+                                if (isDl && downloadState != null) {
+                                    LinearProgressIndicator(progress = { downloadState.fraction }, modifier = Modifier.fillMaxWidth())
+                                }
+                                if (downloadState?.modelId == model.id && downloadState.error != null) {
+                                    Text(
+                                        downloadState.error,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(
+                onClick = {
+                    testing = true
+                    testResult = null
+                    onTestBrain { ok, msg ->
+                        testing = false
+                        testResult = ok to msg
+                    }
+                },
+                enabled = !testing,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(99.dp)
+            ) {
+                Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(if (testing) "Testing AI Brain…" else "Test AI Connection")
+            }
+            testResult?.let { (ok, msg) ->
+                Text(
+                    if (ok) "✓ $msg" else "✗ $msg",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 )
             }
         }

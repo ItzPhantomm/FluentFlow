@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentFlow — Fast AI Voice Dictation &amp; Flow Assistant for Android</title>
-  <meta name="description" content="Download FluentFlow v3.0.0 APK featuring Flow — a fast, action-executing Jarvis-style AI assistant with offline Rust intent routing, Groq/Gemini/NVIDIA NIM/Custom/Local AI, plus multi-engine voice dictation." />
+  <meta name="description" content="Download FluentFlow v3.1.0 APK: fixes Cloudflare Worker error 1010 (User-Agent), clearer Flow AI Brain errors + Test AI Connection button, inline Local AI model installer inside Flow Settings, and lively 60 FPS motion." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
     :root { --bg:#070b14; --surface:#0f172a; --surface-alt:#17233b; --text:#f1f5f9; --muted:#9fb0c9; --primary:#4f93ff; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.45); }
@@ -43,7 +43,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v3.0.0 · Flow Assistant</span>
+      <span class="badge">v3.1.0 · Fixes &amp; Motion</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -54,37 +54,37 @@
           </g>
         </svg>
       </div>
-      <h1>Meet Flow.<br/>Your Jarvis on Android.</h1>
-      <p class="lead">Instant offline Rust commands, multi-provider AI tool-calling (Groq, Gemini, NVIDIA NIM, Custom, Local), floating overlay on long-press, and optional Default Assistant support — inside FluentFlow.</p>
+      <h1>Smoother. Sharper.<br/>Alive at 60 FPS.</h1>
+      <p class="lead">Fixed Cloudflare Worker 403 error 1010, added exact Flow AI error reporting + live Test AI Connection button, inline Local AI model installer inside Flow Settings, and fluid orb &amp; mic motion.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v3.0.0.apk" download="FluentFlow-v3.0.0.apk">
+        <a class="cta" href="/FluentFlow-v3.1.0.apk" download="FluentFlow-v3.1.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download APK (40.2 MB)
         </a>
         <a class="gh-link" href="https://github.com/ItzPhantomm/FluentFlow" target="_blank" rel="noopener">View source &amp; releases on GitHub →</a>
       </div>
       <div class="meta-row">
-        <span>Android 8.0+</span><span>·</span><span>Rust Intent Router</span><span>·</span><span>Apache-2.0</span>
+        <span>Android 8.0+</span><span>·</span><span>Cloudflare Fixed</span><span>·</span><span>Apache-2.0</span>
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v3.0.0</h2>
+      <h2>What's new in v3.1.0</h2>
       <ul class="notes">
-        <li><strong>Meet Flow (Dedicated Tab + Overlay):</strong> Clean, uncluttered Jarvis-style assistant with animated glowing orb, separate <strong>Flow Settings</strong> sheet (muted TTS by default), and optional <code>Read screen</code> context.</li>
-        <li><strong>Instant Offline Rust Intent Router (&lt;1 ms):</strong> Flashlight, timers, alarms, volume/mute, media playback, open apps, navigation, YouTube/Google search, Accessibility global actions, local Memory (<code>remember my ... is ...</code>), and multi-command chaining.</li>
-        <li><strong>Multi-Provider AI Tool-Calling:</strong> Auto-routes across <strong>Groq</strong>, <strong>Gemini API</strong>, <strong>NVIDIA NIM</strong>, <strong>Custom OpenAI-compatible</strong>, and <strong>Local MediaPipe <code>.task</code></strong> models.</li>
-        <li><strong>Everywhere Access + Safety:</strong> <strong>Long-press the Floating Pill</strong> to summon Flow over any app, optional <strong>Default Digital Assistant</strong> (<code>ACTION_ASSIST</code>), 1-tap confirmation cards for calls/SMS, and updated Onboarding.</li>
+        <li><strong>Fixed Cloudflare Worker STT (error 1010):</strong> Adds proper <code>User-Agent</code> &amp; <code>Accept</code> headers and auto-normalizes Worker/VPS URLs so Cloudflare Workers AI executes directly instead of falling back to Android's default recognizer.</li>
+        <li><strong>Fixed Flow AI Brain Errors + Test Button:</strong> Now reports the exact HTTP/provider error instead of a misleading "No AI brain ready", reloads fresh keys inside the Floating Pill overlay, and adds a live <strong>Test AI Connection</strong> button with latency (<code>ms</code>).</li>
+        <li><strong>Inline Local AI Model Installer:</strong> Download, track progress, cancel, or remove <code>.task</code> LLMs (<code>Qwen 2.5</code>, <code>Gemma 3</code>) right inside <strong>Flow → Settings</strong> without leaving the tab.</li>
+        <li><strong>Fluid Motion &amp; Micro-Interactions:</strong> Upgraded Flow Orb with rotating sweep arc, voice-reactive pulsing Mic/Stop ring, smooth color morphs, and <code>animateItem()</code> message transitions.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: 1f85aff6794821de36693eb96c2a23df5c24bbbb960f503d934f4263449f8331</span>
+        <span id="sha">SHA-256: 713c8b5716c5f3020c81f37a3c49ccb7157e50ac96b4897b80d3d1f2e677468c</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.0.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.1.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("1f85aff6794821de36693eb96c2a23df5c24bbbb960f503d934f4263449f8331").then(() => {
+      navigator.clipboard.writeText("713c8b5716c5f3020c81f37a3c49ccb7157e50ac96b4897b80d3d1f2e677468c").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

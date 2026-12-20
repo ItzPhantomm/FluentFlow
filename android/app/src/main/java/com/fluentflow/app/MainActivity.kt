@@ -834,7 +834,25 @@ private fun FluentFlowRoot(
                                 else it
                             }
                         },
-                        onClearChat = { flowMessages = emptyList() }
+                        onClearChat = { flowMessages = emptyList() },
+                        localModels = models,
+                        installedIds = installedIds,
+                        downloadState = downloadState,
+                        onDownloadModel = ::startModelDownload,
+                        onCancelDownload = { cancelFlag.set(true) },
+                        onDeleteModel = { model ->
+                            installer.delete(model)
+                            modelRefreshTick++
+                            scope.launch { snackbar.showSnackbar("${model.displayName} removed") }
+                        },
+                        onTestBrain = { cb ->
+                            scope.launch {
+                                val (ok, msg) = withContext(Dispatchers.IO) {
+                                    flowBrain.testConnection(flowPrefs, prefs, models)
+                                }
+                                cb(ok, msg)
+                            }
+                        }
                     )
                     2 -> DictionaryScreen(
                         terms = terms,
