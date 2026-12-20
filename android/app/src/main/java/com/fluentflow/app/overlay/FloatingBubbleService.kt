@@ -26,9 +26,11 @@ import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -53,6 +55,7 @@ class FloatingBubbleService : Service() {
     private var waveView: MiniWaveView? = null
     private var params: WindowManager.LayoutParams? = null
     private var widthAnim: ValueAnimator? = null
+    private var snapAnim: ValueAnimator? = null
     private var listening = false
     private var currentState = BubbleState.IDLE
     private val handler = Handler(Looper.getMainLooper())
@@ -105,6 +108,7 @@ class FloatingBubbleService : Service() {
         super.onDestroy()
         isRunning = false
         widthAnim?.cancel()
+        snapAnim?.cancel()
         FluentAccessibilityService.onFocusChanged = null
         speech.stop()
         rootPill?.let { runCatching { wm.removeView(it) } }
@@ -216,6 +220,7 @@ class FloatingBubbleService : Service() {
             y = resources.displayMetrics.heightPixels / 2
         }
 
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         var initialX = 0
         var initialY = 0
         var touchX = 0f
@@ -223,34 +228,48 @@ class FloatingBubbleService : Service() {
         var dragged = false
 
         container.setOnTouchListener { v, event ->
-            when (event.action) {
+            val dm = resources.displayMetrics
+            val minY = dp(32)
+            val maxY = (dm.heightPixels - pillH - dp(48)).coerceAtLeast(minY)
+            val maxX = (dm.widthPixels - lp.width - dp(4)).coerceAtLeast(0)
+
+            when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    // Cancel any in-flight snap/width animation so dragging never fights or sticks.
+                    snapAnim?.cancel()
+                    widthAnim?.cancel()
+                    v.animate().cancel()
                     initialX = lp.x
                     initialY = lp.y
                     touchX = event.rawX
                     touchY = event.rawY
                     dragged = false
-                    v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(90).start()
+                    v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(75).start()
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > 10 || abs(dy) > 10) dragged = true
-                    lp.x = initialX + dx
-                    lp.y = initialY + dy
+                    if (!dragged && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        dragged = true
+                    }
+                    lp.x = (initialX + dx).coerceIn(dp(4), maxX)
+                    lp.y = (initialY + dy).coerceIn(minY, maxY)
                     runCatching { wm.updateViewLayout(v, lp) }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).setInterpolator(OvershootInterpolator(1.8f)).start()
-                    if (event.action == MotionEvent.ACTION_UP) {
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140)
+                        .setInterpolator(OvershootInterpolator(1.2f)).start()
+                    if (event.actionMasked == MotionEvent.ACTION_UP) {
                         if (!dragged) {
                             v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             toggleDictation()
                         } else {
                             snapToEdge(v, lp)
                         }
+                    } else if (dragged) {
+                        snapToEdge(v, lp)
                     }
                     true
                 }
@@ -290,11 +309,12 @@ class FloatingBubbleService : Service() {
     }
 
     private fun snapToEdge(view: View, lp: WindowManager.LayoutParams) {
+        snapAnim?.cancel()
         val screenW = resources.displayMetrics.widthPixels
         val targetX = if (lp.x + lp.width / 2 < screenW / 2) dp(8) else screenW - lp.width - dp(8)
-        ValueAnimator.ofInt(lp.x, targetX).apply {
-            duration = 200
-            interpolator = DecelerateInterpolator()
+        snapAnim = ValueAnimator.ofInt(lp.x, targetX).apply {
+            duration = 190
+            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
             addUpdateListener { anim ->
                 lp.x = anim.animatedValue as Int
                 runCatching { wm.updateViewLayout(view, lp) }

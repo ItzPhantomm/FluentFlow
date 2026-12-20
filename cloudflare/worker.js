@@ -1,14 +1,21 @@
-// Cloudflare Worker for FluentFlow — Zero-retention Whisper transcription via Workers AI.
-// Deploy: wrangler deploy (binds Workers AI as `AI` in wrangler.toml).
+// Cloudflare Worker for FluentFlow — Protected, zero-retention Whisper via Workers AI.
+// Set secret before use: wrangler secret put APP_API_KEY
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return Response.json({ ok: true, engine: "cloudflare-workers-ai", retention: "zero" });
+      return Response.json({ ok: true, engine: "cloudflare-workers-ai", auth: Boolean(env.APP_API_KEY) });
     }
     if (request.method !== "POST" || url.pathname !== "/transcribe") {
       return new Response("Not found", { status: 404 });
+    }
+
+    // Require matching X-App-Key secret header.
+    const expected = env.APP_API_KEY || "";
+    const provided = request.headers.get("X-App-Key") || "";
+    if (!expected || provided !== expected) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     try {

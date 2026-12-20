@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentFlow — Fast AI Voice Dictation for Android</title>
-  <meta name="description" content="Download FluentFlow v2.1.0 APK. Live Cloudflare Workers AI endpoint, zero-retention VPS Whisper without rate limits, Change URL & self-hosting guide, and polished updater modal." />
+  <meta name="description" content="Download FluentFlow v2.2.0 APK. Bring-your-own protected VPS / Cloudflare Worker URL + API key, on-device whisper.cpp, Groq Large-v3 Turbo, and Material You UI." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
     :root { --bg:#f6f8fc; --surface:#ffffff; --surface-alt:#ebf1fb; --text:#101828; --muted:#475467; --primary:#1b6ef3; --primary-hover:#1558c4; --accent:#00b4d8; --border:#dce4f0; --pill-bg:#dceaff; --pill-text:#0b3c8f; --shadow:0 12px 36px rgba(16,24,40,0.08); }
@@ -47,7 +47,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v2.1.0 · Latest</span>
+      <span class="badge">v2.2.0 · Latest</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -58,10 +58,10 @@
           </g>
         </svg>
       </div>
-      <h1>Live Cloudflare AI.<br/>Polished updater &amp; VPS guide.</h1>
-      <p class="lead">Zero-rate-limit VPS Whisper &amp; live Cloudflare Worker deployed with Wrangler, private VPS URL toggle + beginner-friendly migration guide, and crisp Material You updater pills.</p>
+      <h1>Private by default.<br/>Bring your own endpoint.</h1>
+      <p class="lead">No personal URLs or keys in the app or GitHub repo. Protect your own VPS or Cloudflare Worker with <code>X-App-Key</code> authentication.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v2.1.0.apk" download="FluentFlow-v2.1.0.apk">
+        <a class="cta" href="/FluentFlow-v2.2.0.apk" download="FluentFlow-v2.2.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download APK (41M)
         </a>
@@ -72,24 +72,22 @@
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v2.1.0</h2>
+      <h2>What's new in v2.2.0</h2>
       <ul class="notes">
-        <li><strong>Update Button → Done:</strong> After downloading an update, the button switches to <strong>Done</strong> so accidental taps never re-download the APK.</li>
-        <li><strong>Crisp Inline Code Pills:</strong> Fixed changelog Markdown inline code colors using <code>secondaryContainer</code> / <code>onSecondaryContainer</code> for clean contrast in light &amp; dark themes.</li>
-        <li><strong>Live Cloudflare Worker (Deployed via Wrangler):</strong> Pre-configured with <code>fluentflow-whisper-worker.notforyo5.workers.dev</code> (zero retention, no rate limit).</li>
-        <li><strong>Rate Limits Removed:</strong> Removed per-IP rate limiting on both VPS and Cloudflare Worker while keeping VPS CPU safely capped (3 threads + <code>nice 10</code>).</li>
-        <li><strong>Private VPS Controls + Guide:</strong> Hides the raw VPS URL by default behind a clean <strong>Change URL</strong> toggle (migrate to your own VPS) and a beginner-friendly <strong>Guide</strong> popup.</li>
+        <li><strong>Removed All Personal URLs:</strong> No private VPS or Cloudflare Worker endpoints are embedded in the APK or GitHub source — everyone brings their own URL.</li>
+        <li><strong>API Key Protection (<code>X-App-Key</code>):</strong> Both the self-hostable VPS server (<code>site/server.py</code>) and Cloudflare Worker (<code>cloudflare/worker.js</code>) enforce secret key authentication (returning <code>HTTP 401</code> to unauthorized callers).</li>
+        <li><strong>Built-in API Key Field:</strong> Paste your personal endpoint URL and optional <code>X-App-Key</code> right inside <strong>Models &amp; System</strong>.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: d09ea3ac3702982a191865c9c0a9019bb39956385bad91e46b76e1e6f612abe9</span>
+        <span id="sha">SHA-256: 17aef8734c02b6e163cc7dbc3124d54200452b3e61d4eb88ec47c7099e235f29</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose + Cloudflare Workers AI · FluentFlow v2.1.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v2.2.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("d09ea3ac3702982a191865c9c0a9019bb39956385bad91e46b76e1e6f612abe9").then(() => {
+      navigator.clipboard.writeText("17aef8734c02b6e163cc7dbc3124d54200452b3e61d4eb88ec47c7099e235f29").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

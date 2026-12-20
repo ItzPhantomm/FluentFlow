@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import hmac
 import http.server
 import json
 import mimetypes
@@ -8,18 +9,33 @@ import sys
 import tempfile
 import threading
 import time
-from collections import defaultdict
 
 PORT = int(os.environ.get("PORT", "8765"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WHISPER_BIN = os.environ.get("WHISPER_BIN", "/opt/fluentflow-stt/whisper-cli")
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "/opt/fluentflow-stt/models/ggml-small.en-q5_1.bin")
 WHISPER_THREADS = os.environ.get("WHISPER_THREADS", "3")  # Cap CPU usage so VPS stays responsive
-MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB max clip (~5 minutes 16kHz PCM16)
+ENV_FILE = os.environ.get("ENV_FILE", "/opt/fluentflow-stt/.env")
+MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB max clip
 
 mimetypes.add_type("application/vnd.android.package-archive", ".apk")
-
 _concurrency_sem = threading.Semaphore(2)
+
+
+def _load_api_key() -> str:
+    env_key = os.environ.get("APP_API_KEY", "").strip()
+    if env_key:
+        return env_key
+    if os.path.isfile(ENV_FILE):
+        with open(ENV_FILE, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("APP_API_KEY="):
+                    return line.split("=", 1)[1].strip()
+    return ""
+
+
+API_KEY = _load_api_key()
 
 
 def _run_zero_retention_whisper(wav_bytes: bytes, language: str = "en") -> str:
@@ -38,11 +54,10 @@ def _run_zero_retention_whisper(wav_bytes: bytes, language: str = "en") -> str:
             "-f", tmp_path,
             "-t", WHISPER_THREADS,
             "-l", lang_flag,
-            "-nt",  # no timestamps
-            "-np",  # no prints/logs
+            "-nt",
+            "-np",
             "--no-fallback",
         ]
-        # Set LD_LIBRARY_PATH to find ggml/whisper shared libs alongside build dir if needed
         env = os.environ.copy()
         extra_lib = "/tmp/whisper-host-build/bin"
         if os.path.isdir(extra_lib):
@@ -57,7 +72,6 @@ def _run_zero_retention_whisper(wav_bytes: bytes, language: str = "en") -> str:
         )
         return proc.stdout.decode("utf-8", errors="ignore").strip()
     finally:
-        # Zero retention: always wipe temporary audio immediately.
         if tmp_path and os.path.exists(tmp_path):
             try:
                 os.unlink(tmp_path)
@@ -85,6 +99,7 @@ class FluentFlowHandler(http.server.SimpleHTTPRequestHandler):
                 "ok": ready,
                 "engine": "vps-whisper-small.en-q5_1",
                 "retention": "zero",
+                "auth": bool(API_KEY),
                 "threads": int(WHISPER_THREADS),
             })
             return
@@ -93,6 +108,11 @@ class FluentFlowHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path.split("?", 1)[0] != "/api/transcribe":
             self._send_json(404, {"error": "Not found"})
+            return
+
+        provided = self.headers.get("X-App-Key", "").strip()
+        if not API_KEY or not hmac.compare_digest(provided, API_KEY):
+            self._send_json(401, {"error": "Unauthorized"})
             return
 
         try:
@@ -138,7 +158,6 @@ class FluentFlowHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def log_message(self, fmt, *args):
-        # Never log audio contents or transcripts.
         if "/api/transcribe" in (args[0] if args else ""):
             return
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))

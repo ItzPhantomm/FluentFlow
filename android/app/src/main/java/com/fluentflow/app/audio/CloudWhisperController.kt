@@ -147,8 +147,8 @@ class CloudWhisperController(
 
             val result = runCatching {
                 when (provider) {
-                    RemoteSttProvider.VPS -> postRawWav(endpointUrl.trim(), wavBytes, lang)
-                    RemoteSttProvider.CLOUDFLARE -> postRawWav(endpointUrl.trim(), wavBytes, lang)
+                    RemoteSttProvider.VPS -> postRawWav(endpointUrl.trim(), wavBytes, lang, apiKey.trim())
+                    RemoteSttProvider.CLOUDFLARE -> postRawWav(endpointUrl.trim(), wavBytes, lang, apiKey.trim())
                     RemoteSttProvider.GROQ -> postGroqWhisper(apiKey.trim(), wavBytes, lang)
                 }
             }
@@ -168,7 +168,7 @@ class CloudWhisperController(
         recording.set(false)
     }
 
-    private fun postRawWav(urlStr: String, wavBytes: ByteArray, lang: String): String {
+    private fun postRawWav(urlStr: String, wavBytes: ByteArray, lang: String, appKey: String): String {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
@@ -177,6 +177,9 @@ class CloudWhisperController(
             setRequestProperty("Content-Type", "audio/wav")
             setRequestProperty("Content-Length", wavBytes.size.toString())
             setRequestProperty("X-Language", lang)
+            if (appKey.isNotBlank()) {
+                setRequestProperty("X-App-Key", appKey)
+            }
         }
         conn.outputStream.use { it.write(wavBytes) }
         val code = conn.responseCode

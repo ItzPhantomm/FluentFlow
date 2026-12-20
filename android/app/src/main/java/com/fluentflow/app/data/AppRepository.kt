@@ -31,10 +31,11 @@ data class AppPrefs(
     val onboardingDone: Boolean = false,
     val githubRepo: String = "",
     val unifiedPipeline: Boolean = false,
-    val speechEngine: String = "vps",
+    val speechEngine: String = "android",
     val activeWhisperModelId: String = "whisper-base-en-q5",
-    val vpsEndpointUrl: String = "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe",
-    val cloudflareWorkerUrl: String = "https://fluentflow-whisper-worker.notforyo5.workers.dev/transcribe",
+    val vpsEndpointUrl: String = "",
+    val cloudflareWorkerUrl: String = "",
+    val apiKey: String = "",
     val groqApiKey: String = ""
 )
 
@@ -57,12 +58,11 @@ class AppRepository(context: Context) {
         onboardingDone = store.getBoolean("onboarding_done", false),
         githubRepo = store.getString("github_repo", "") ?: "",
         unifiedPipeline = store.getBoolean("unified_pipeline", false),
-        speechEngine = store.getString("speech_engine", "vps") ?: "vps",
+        speechEngine = store.getString("speech_engine", "android") ?: "android",
         activeWhisperModelId = store.getString("whisper_model_id", "whisper-base-en-q5") ?: "whisper-base-en-q5",
-        vpsEndpointUrl = store.getString("vps_endpoint", "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe")
-            ?: "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe",
-        cloudflareWorkerUrl = store.getString("cf_worker_url", "https://fluentflow-whisper-worker.notforyo5.workers.dev/transcribe")
-            ?: "https://fluentflow-whisper-worker.notforyo5.workers.dev/transcribe",
+        vpsEndpointUrl = store.getString("vps_endpoint", "") ?: "",
+        cloudflareWorkerUrl = store.getString("cf_worker_url", "") ?: "",
+        apiKey = store.getString("app_api_key", "") ?: "",
         groqApiKey = store.getString("groq_api_key", "") ?: ""
     )
 
@@ -87,6 +87,7 @@ class AppRepository(context: Context) {
             .putString("whisper_model_id", prefs.activeWhisperModelId)
             .putString("vps_endpoint", prefs.vpsEndpointUrl)
             .putString("cf_worker_url", prefs.cloudflareWorkerUrl)
+            .putString("app_api_key", prefs.apiKey)
             .putString("groq_api_key", prefs.groqApiKey)
             .apply()
     }

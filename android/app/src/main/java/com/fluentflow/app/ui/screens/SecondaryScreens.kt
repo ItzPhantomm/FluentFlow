@@ -493,28 +493,53 @@ fun SettingsScreen(
                         }
                     }
                     AnimatedVisibility(visible = showVpsEditor) {
-                        OutlinedTextField(
-                            value = prefs.vpsEndpointUrl,
-                            onValueChange = { onPrefsChange(prefs.copy(vpsEndpointUrl = it)) },
-                            label = { Text("Migrate to your own VPS URL") },
-                            placeholder = { Text("https://your-vps.example.com/api/transcribe") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp)
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = prefs.vpsEndpointUrl,
+                                onValueChange = { onPrefsChange(prefs.copy(vpsEndpointUrl = it)) },
+                                label = { Text("Your VPS URL (/api/transcribe)") },
+                                placeholder = { Text("https://your-vps.example.com/api/transcribe") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            OutlinedTextField(
+                                value = prefs.apiKey,
+                                onValueChange = { onPrefsChange(prefs.copy(apiKey = it)) },
+                                label = { Text("API Key (X-App-Key)") },
+                                placeholder = { Text("ff_...") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                        }
                     }
                 }
             }
             AnimatedVisibility(visible = prefs.speechEngine == "cloudflare") {
-                OutlinedTextField(
-                    value = prefs.cloudflareWorkerUrl,
-                    onValueChange = { onPrefsChange(prefs.copy(cloudflareWorkerUrl = it)) },
-                    label = { Text("Cloudflare Worker URL (/transcribe)") },
-                    placeholder = { Text("https://your-worker.workers.dev/transcribe") },
-                    singleLine = true,
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    shape = RoundedCornerShape(14.dp)
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = prefs.cloudflareWorkerUrl,
+                        onValueChange = { onPrefsChange(prefs.copy(cloudflareWorkerUrl = it)) },
+                        label = { Text("Cloudflare Worker URL (/transcribe)") },
+                        placeholder = { Text("https://your-worker.workers.dev/transcribe") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    OutlinedTextField(
+                        value = prefs.apiKey,
+                        onValueChange = { onPrefsChange(prefs.copy(apiKey = it)) },
+                        label = { Text("API Key (X-App-Key)") },
+                        placeholder = { Text("ff_...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
             }
             AnimatedVisibility(visible = prefs.speechEngine == "groq") {
                 OutlinedTextField(

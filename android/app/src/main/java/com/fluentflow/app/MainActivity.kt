@@ -354,7 +354,7 @@ private fun FluentFlowRoot() {
                 cloudStt.start(
                     provider = RemoteSttProvider.VPS,
                     endpointUrl = prefs.vpsEndpointUrl,
-                    apiKey = "",
+                    apiKey = prefs.apiKey,
                     pauseSeconds = prefs.pauseSeconds,
                     languageTag = prefs.speechLanguage
                 )
@@ -363,7 +363,7 @@ private fun FluentFlowRoot() {
                 cloudStt.start(
                     provider = RemoteSttProvider.CLOUDFLARE,
                     endpointUrl = prefs.cloudflareWorkerUrl,
-                    apiKey = "",
+                    apiKey = prefs.apiKey,
                     pauseSeconds = prefs.pauseSeconds,
                     languageTag = prefs.speechLanguage
                 )
