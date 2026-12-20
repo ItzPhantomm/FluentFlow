@@ -37,10 +37,14 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import com.fluentflow.app.MainActivity
 import com.fluentflow.app.R
+import com.fluentflow.app.audio.CloudWhisperController
+import com.fluentflow.app.audio.RemoteSttProvider
 import com.fluentflow.app.audio.SpeechController
+import com.fluentflow.app.audio.WhisperController
 import com.fluentflow.app.core.NativeBridge
 import com.fluentflow.app.data.AppRepository
 import com.fluentflow.app.data.ClipItem
+import com.fluentflow.app.model.ModelInstaller
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sin
@@ -49,7 +53,10 @@ class FloatingBubbleService : Service() {
 
     private lateinit var wm: WindowManager
     private lateinit var repo: AppRepository
+    private lateinit var installer: ModelInstaller
     private lateinit var speech: SpeechController
+    private lateinit var whisper: WhisperController
+    private lateinit var cloudStt: CloudWhisperController
     private var rootPill: FrameLayout? = null
     private var iconView: ImageView? = null
     private var waveView: MiniWaveView? = null
@@ -66,26 +73,28 @@ class FloatingBubbleService : Service() {
         super.onCreate()
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         repo = AppRepository(this)
+        installer = ModelInstaller(this)
         isRunning = true
 
-        speech = SpeechController(
-            context = this,
-            onPartial = { updateBubbleState(BubbleState.LISTENING) },
-            onFinal = { raw -> handleDictationComplete(raw) },
-            onAmplitude = { amp -> waveView?.setAmplitude(amp) },
-            onState = { active ->
-                listening = active
-                if (active) {
-                    updateBubbleState(BubbleState.LISTENING)
-                } else if (currentState == BubbleState.LISTENING) {
-                    updateBubbleState(BubbleState.IDLE)
-                }
-            },
-            onError = { err ->
-                updateBubbleState(BubbleState.IDLE)
-                Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+        val onPartialCb: (String) -> Unit = { updateBubbleState(BubbleState.LISTENING) }
+        val onFinalCb: (String) -> Unit = { raw -> handleDictationComplete(raw) }
+        val onAmpCb: (Float) -> Unit = { amp -> waveView?.setAmplitude(amp) }
+        val onStateCb: (Boolean) -> Unit = { active ->
+            listening = active
+            if (active) {
+                updateBubbleState(BubbleState.LISTENING)
+            } else if (currentState == BubbleState.LISTENING) {
+                updateBubbleState(BubbleState.POLISHING)
             }
-        )
+        }
+        val onErrCb: (String) -> Unit = { err ->
+            updateBubbleState(BubbleState.IDLE)
+            Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+        }
+
+        speech = SpeechController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
+        whisper = WhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
+        cloudStt = CloudWhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
 
         startForeground(NOTIF_ID, buildNotification())
         showBubble()
@@ -111,6 +120,8 @@ class FloatingBubbleService : Service() {
         snapAnim?.cancel()
         FluentAccessibilityService.onFocusChanged = null
         speech.stop()
+        whisper.release()
+        cloudStt.stop()
         rootPill?.let { runCatching { wm.removeView(it) } }
         rootPill = null
     }
@@ -326,11 +337,27 @@ class FloatingBubbleService : Service() {
     private fun toggleDictation() {
         if (listening) {
             speech.stop()
-        } else {
-            val prefs = repo.loadPrefs()
-            val terms = repo.loadTerms().map { it.replacement }
-            updateBubbleState(BubbleState.LISTENING)
-            speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
+            whisper.stop()
+            cloudStt.stop()
+            return
+        }
+        val prefs = repo.loadPrefs()
+        val terms = repo.loadTerms().map { it.replacement }
+        updateBubbleState(BubbleState.LISTENING)
+        when (prefs.speechEngine) {
+            "vps" -> cloudStt.start(RemoteSttProvider.VPS, prefs.vpsEndpointUrl, prefs.apiKey, prefs.pauseSeconds, prefs.speechLanguage)
+            "cloudflare" -> cloudStt.start(RemoteSttProvider.CLOUDFLARE, prefs.cloudflareWorkerUrl, prefs.apiKey, prefs.pauseSeconds, prefs.speechLanguage)
+            "groq" -> cloudStt.start(RemoteSttProvider.GROQ, "", prefs.groqApiKey, prefs.pauseSeconds, prefs.speechLanguage)
+            "whisper" -> {
+                val model = NativeBridge.models().find { it.id == prefs.activeWhisperModelId && it.category == "stt" }
+                val file = model?.let { installer.modelFile(it) }
+                if (model != null && file != null && installer.isInstalled(model)) {
+                    whisper.start(file, prefs.pauseSeconds, prefs.speechLanguage)
+                } else {
+                    speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
+                }
+            }
+            else -> speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
         }
     }
 

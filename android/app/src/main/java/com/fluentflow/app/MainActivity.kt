@@ -84,10 +84,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            FluentFlowTheme {
+            val context = LocalContext.current
+            val repo = remember { AppRepository(context) }
+            var themeMode by remember { mutableStateOf(repo.loadPrefs().themeMode) }
+            FluentFlowTheme(themeMode = themeMode) {
                 var showSplash by remember { mutableStateOf(true) }
                 Box {
-                    FluentFlowRoot()
+                    FluentFlowRoot(onThemeChanged = { themeMode = it })
                     if (showSplash) {
                         StartupSplash(onFinished = { showSplash = false })
                     }
@@ -98,7 +101,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun FluentFlowRoot() {
+private fun FluentFlowRoot(onThemeChanged: (String) -> Unit = {}) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val repo = remember { AppRepository(context) }
@@ -627,8 +630,10 @@ private fun FluentFlowRoot() {
                         overlayEnabled = overlayEnabled,
                         bubbleRunning = bubbleRunning,
                         onPrefsChange = {
+                            val themeChanged = it.themeMode != prefs.themeMode
                             prefs = it
                             repo.savePrefs(it)
+                            if (themeChanged) onThemeChanged(it.themeMode)
                         },
                         onDownloadModel = ::startModelDownload,
                         onCancelDownload = { cancelFlag.set(true) },

@@ -473,46 +473,30 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
+                    OutlinedTextField(
+                        value = prefs.vpsEndpointUrl,
+                        onValueChange = { onPrefsChange(prefs.copy(vpsEndpointUrl = it)) },
+                        label = { Text("Type your VPS URL") },
+                        placeholder = { Text("https://your-server/api/transcribe") },
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    OutlinedTextField(
+                        value = prefs.apiKey,
+                        onValueChange = { onPrefsChange(prefs.copy(apiKey = it)) },
+                        label = { Text("API Key (X-App-Key)") },
+                        placeholder = { Text("ff_...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    FilledTonalButton(
+                        onClick = { showVpsGuide = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(99.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = { showVpsEditor = !showVpsEditor },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(99.dp)
-                        ) {
-                            Text(if (showVpsEditor) "Hide URL" else "Change URL")
-                        }
-                        FilledTonalButton(
-                            onClick = { showVpsGuide = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(99.dp)
-                        ) {
-                            Text("Guide")
-                        }
-                    }
-                    AnimatedVisibility(visible = showVpsEditor) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = prefs.vpsEndpointUrl,
-                                onValueChange = { onPrefsChange(prefs.copy(vpsEndpointUrl = it)) },
-                                label = { Text("Your VPS URL (/api/transcribe)") },
-                                placeholder = { Text("https://your-vps.example.com/api/transcribe") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            OutlinedTextField(
-                                value = prefs.apiKey,
-                                onValueChange = { onPrefsChange(prefs.copy(apiKey = it)) },
-                                label = { Text("API Key (X-App-Key)") },
-                                placeholder = { Text("ff_...") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                        }
+                        Text("Self-hosting Guide")
                     }
                 }
             }
@@ -727,6 +711,35 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp)
             )
+        }
+
+        item {
+            Text("Appearance / Theme", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Switch between FluentFlow's signature cobalt/cyan brand palette or Android Material You.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "brand" to "FluentFlow Brand",
+                    "material_you" to "Material You",
+                    "dark" to "Obsidian Dark",
+                    "light" to "Glacier Light"
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = prefs.themeMode == id,
+                        onClick = { onPrefsChange(prefs.copy(themeMode = id)) },
+                        label = { Text(label) }
+                    )
+                }
+            }
         }
 
         item {

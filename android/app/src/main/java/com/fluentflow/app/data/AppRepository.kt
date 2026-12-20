@@ -36,7 +36,8 @@ data class AppPrefs(
     val vpsEndpointUrl: String = "",
     val cloudflareWorkerUrl: String = "",
     val apiKey: String = "",
-    val groqApiKey: String = ""
+    val groqApiKey: String = "",
+    val themeMode: String = "brand"
 )
 
 class AppRepository(context: Context) {
@@ -63,7 +64,8 @@ class AppRepository(context: Context) {
         vpsEndpointUrl = store.getString("vps_endpoint", "") ?: "",
         cloudflareWorkerUrl = store.getString("cf_worker_url", "") ?: "",
         apiKey = store.getString("app_api_key", "") ?: "",
-        groqApiKey = store.getString("groq_api_key", "") ?: ""
+        groqApiKey = store.getString("groq_api_key", "") ?: "",
+        themeMode = store.getString("theme_mode", "brand") ?: "brand"
     )
 
     fun savePrefs(prefs: AppPrefs) {
@@ -89,6 +91,7 @@ class AppRepository(context: Context) {
             .putString("cf_worker_url", prefs.cloudflareWorkerUrl)
             .putString("app_api_key", prefs.apiKey)
             .putString("groq_api_key", prefs.groqApiKey)
+            .putString("theme_mode", prefs.themeMode)
             .apply()
     }
 

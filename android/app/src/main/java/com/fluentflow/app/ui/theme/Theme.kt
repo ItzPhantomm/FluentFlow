@@ -15,44 +15,53 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-private val LightPalette = lightColorScheme(
+// FluentFlow Signature Brand Palette — bold electric cobalt (#1B6EF3) + vivid cyan (#00B4D8)
+private val BrandLightPalette = lightColorScheme(
     primary = Color(0xFF1B6EF3),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8E6FF),
-    onPrimaryContainer = Color(0xFF001C4D),
-    secondary = Color(0xFF007EA7),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCDEEF9),
-    onSecondaryContainer = Color(0xFF00202C),
-    background = Color(0xFFF6F8FC),
-    onBackground = Color(0xFF101828),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD6E6FF),
+    onPrimaryContainer = Color(0xFF002159),
+    secondary = Color(0xFF0096C7),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFCFF2FC),
+    onSecondaryContainer = Color(0xFF002A3A),
+    tertiary = Color(0xFF00B4D8),
+    onTertiary = Color(0xFFFFFFFF),
+    background = Color(0xFFF3F7FF),
+    onBackground = Color(0xFF0B1221),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF101828),
-    surfaceVariant = Color(0xFFE9EEF6),
-    onSurfaceVariant = Color(0xFF475467),
-    outlineVariant = Color(0xFFD0D8E5)
+    onSurface = Color(0xFF0B1221),
+    surfaceVariant = Color(0xFFE3ECFA),
+    onSurfaceVariant = Color(0xFF42526B),
+    outlineVariant = Color(0xFFCAD8EE),
+    error = Color(0xFFE11D48),
+    onError = Color(0xFFFFFFFF)
 )
 
-private val DarkPalette = darkColorScheme(
-    primary = Color(0xFF9AC0FF),
-    onPrimary = Color(0xFF002E75),
-    primaryContainer = Color(0xFF0043A4),
-    onPrimaryContainer = Color(0xFFD8E6FF),
-    secondary = Color(0xFF7CD8F5),
-    onSecondary = Color(0xFF003547),
-    secondaryContainer = Color(0xFF004D66),
-    onSecondaryContainer = Color(0xFFCDEEF9),
-    background = Color(0xFF0D1117),
-    onBackground = Color(0xFFE6EDF3),
-    surface = Color(0xFF161B22),
-    onSurface = Color(0xFFE6EDF3),
-    surfaceVariant = Color(0xFF21262D),
-    onSurfaceVariant = Color(0xFF9BA7B4),
-    outlineVariant = Color(0xFF30363D)
+private val BrandDarkPalette = darkColorScheme(
+    primary = Color(0xFF4F93FF),
+    onPrimary = Color(0xFF001C47),
+    primaryContainer = Color(0xFF0F2D63),
+    onPrimaryContainer = Color(0xFFD6E6FF),
+    secondary = Color(0xFF22D3EE),
+    onSecondary = Color(0xFF002A35),
+    secondaryContainer = Color(0xFF0A3949),
+    onSecondaryContainer = Color(0xFFCFF6FF),
+    tertiary = Color(0xFF00B4D8),
+    onTertiary = Color(0xFF001F29),
+    background = Color(0xFF070B14),
+    onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF0F172A),
+    onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF17233B),
+    onSurfaceVariant = Color(0xFF9FB0C9),
+    outlineVariant = Color(0xFF243452),
+    error = Color(0xFFFB7185),
+    onError = Color(0xFF4C0519)
 )
 
 private val AppTypography = Typography(
-    headlineSmall = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+    headlineSmall = TextStyle(fontSize = 23.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
     titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
     bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 26.sp, fontWeight = FontWeight.Normal),
     bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
@@ -61,17 +70,22 @@ private val AppTypography = Typography(
 
 @Composable
 fun FluentFlowTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    themeMode: String = "brand", // "brand" | "material_you" | "dark" | "light"
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
-    val scheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val systemDark = isSystemInDarkTheme()
+    val scheme = when (themeMode) {
+        "material_you" -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (systemDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            } else {
+                if (systemDark) BrandDarkPalette else BrandLightPalette
+            }
         }
-        darkTheme -> DarkPalette
-        else -> LightPalette
+        "dark" -> BrandDarkPalette
+        "light" -> BrandLightPalette
+        else -> if (systemDark) BrandDarkPalette else BrandLightPalette
     }
 
     MaterialTheme(

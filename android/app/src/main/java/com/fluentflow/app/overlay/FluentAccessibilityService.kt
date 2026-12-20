@@ -47,8 +47,17 @@ class FluentAccessibilityService : AccessibilityService() {
     private fun findEditableFocus(): AccessibilityNodeInfo? {
         val root = rootInActiveWindow ?: return null
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-        if (focused != null && focused.isEditable) return focused
-        return findEditableRecursive(root)
+        if (focused != null && (focused.isEditable || isEditTextClass(focused))) return focused
+        findEditableRecursive(root, requireFocused = true)?.let { return it }
+        // Discord (React Native) sometimes drops FOCUS_INPUT when tapping an overlay pill;
+        // fall back to the visible editable box in the active window.
+        return findEditableRecursive(root, requireFocused = false)
+    }
+
+    private fun isEditTextClass(node: AccessibilityNodeInfo): Boolean {
+        val cls = node.className?.toString().orEmpty()
+        return cls.contains("EditText", ignoreCase = true) ||
+            cls.contains("TextInput", ignoreCase = true)
     }
 
     private fun findAnyFocusableNode(): AccessibilityNodeInfo? {
@@ -58,11 +67,17 @@ class FluentAccessibilityService : AccessibilityService() {
         return root
     }
 
-    private fun findEditableRecursive(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+    private fun findEditableRecursive(
+        node: AccessibilityNodeInfo?,
+        requireFocused: Boolean
+    ): AccessibilityNodeInfo? {
         node ?: return null
-        if (node.isEditable && node.isFocused) return node
+        val editable = node.isEditable || isEditTextClass(node)
+        if (editable && (!requireFocused || node.isFocused)) {
+            if (!node.isPassword) return node
+        }
         for (i in 0 until node.childCount) {
-            val found = findEditableRecursive(node.getChild(i))
+            val found = findEditableRecursive(node.getChild(i), requireFocused)
             if (found != null) return found
         }
         return null
@@ -71,7 +86,6 @@ class FluentAccessibilityService : AccessibilityService() {
     fun injectText(text: String): InjectResult {
         if (text.isBlank()) return InjectResult.COPIED_ONLY
 
-        // Always keep clipboard synced as safety net (also required for Termux paste).
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))
 
@@ -79,13 +93,14 @@ class FluentAccessibilityService : AccessibilityService() {
         val target = findEditableFocus()
 
         if (target != null) {
-            // Never treat placeholder/hint text (e.g. Discord's "Message @user") as existing typed text.
             val rawCurrent = target.text?.toString().orEmpty()
             val hintText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 target.hintText?.toString().orEmpty()
             } else ""
             val isHint = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && target.isShowingHintText) ||
-                (hintText.isNotEmpty() && rawCurrent == hintText)
+                (hintText.isNotEmpty() && rawCurrent == hintText) ||
+                rawCurrent.startsWith("Message @") ||
+                rawCurrent.startsWith("Message #")
             val current = if (isHint) "" else rawCurrent
 
             val selStart = if (current.isEmpty()) 0 else target.textSelectionStart.coerceIn(0, current.length)
@@ -120,8 +135,6 @@ class FluentAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Termux uses a custom Canvas TerminalView instead of an EditText.
-        // Attempt ACTION_PASTE on the active focused/terminal node first.
         val fallbackNode = findAnyFocusableNode()
         if (fallbackNode != null && fallbackNode.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
             return InjectResult.PASTED

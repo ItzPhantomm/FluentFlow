@@ -12,18 +12,25 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.fluentflow.app.audio.CloudWhisperController
+import com.fluentflow.app.audio.RemoteSttProvider
 import com.fluentflow.app.audio.SpeechController
+import com.fluentflow.app.audio.WhisperController
 import com.fluentflow.app.core.NativeBridge
 import com.fluentflow.app.data.AppRepository
+import com.fluentflow.app.model.ModelInstaller
 
 /**
- * Lightweight voice keyboard (InputMethodService).
- * Works directly inside Termux, SSH clients, and any canvas terminal where Accessibility cannot inject text.
+ * Lightweight FluentFlow Voice Keyboard (InputMethodService).
+ * Commits text directly into Termux, SSH clients, and any canvas terminal via InputConnection.commitText().
  */
 class FluentFlowVoiceIme : InputMethodService() {
 
     private lateinit var repo: AppRepository
+    private lateinit var installer: ModelInstaller
     private lateinit var speech: SpeechController
+    private lateinit var whisper: WhisperController
+    private lateinit var cloudStt: CloudWhisperController
     private var statusView: TextView? = null
     private var micButton: Button? = null
     private var listening = false
@@ -31,45 +38,50 @@ class FluentFlowVoiceIme : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         repo = AppRepository(this)
-        speech = SpeechController(
-            context = this,
-            onPartial = { partial -> statusView?.text = partial.takeLast(48) },
-            onFinal = { raw ->
-                val prefs = repo.loadPrefs()
-                val terms = repo.loadTerms()
-                val pkg = currentInputEditorInfo?.packageName.orEmpty()
-                val polished = NativeBridge.polish(
-                    rawText = raw,
-                    styleId = prefs.activeStyle,
-                    fillerLevel = prefs.fillerLevel,
-                    terms = terms,
-                    appPackage = pkg
-                ).polishedText
-                if (polished.isNotBlank()) {
-                    currentInputConnection?.commitText(polished, 1)
-                    statusView?.text = "Inserted ✓"
-                } else {
-                    statusView?.text = "Tap mic to speak"
-                }
-            },
-            onAmplitude = { amp ->
-                val scale = 1f + (amp * 0.14f)
-                micButton?.animate()?.scaleX(scale)?.scaleY(scale)?.setDuration(70)?.start()
-            },
-            onState = { active ->
-                listening = active
-                micButton?.text = if (active) "Stop" else "Speak"
-                micButton?.background = pillBg(if (active) "#E11D48" else "#1B6EF3")
-                if (!active) {
-                    micButton?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start()
-                }
-            },
-            onError = { err -> statusView?.text = err }
-        )
+        installer = ModelInstaller(this)
+
+        val onPartialCb: (String) -> Unit = { partial -> statusView?.text = partial.takeLast(56) }
+        val onFinalCb: (String) -> Unit = { raw ->
+            val prefs = repo.loadPrefs()
+            val terms = repo.loadTerms()
+            val pkg = currentInputEditorInfo?.packageName.orEmpty()
+            val polished = NativeBridge.polish(
+                rawText = raw,
+                styleId = prefs.activeStyle,
+                fillerLevel = prefs.fillerLevel,
+                terms = terms,
+                appPackage = pkg
+            ).polishedText
+            if (polished.isNotBlank()) {
+                currentInputConnection?.commitText(polished, 1)
+                statusView?.text = "Inserted ✓"
+            } else {
+                statusView?.text = "Tap Speak to dictate"
+            }
+        }
+        val onAmpCb: (Float) -> Unit = { amp ->
+            val scale = 1f + (amp * 0.14f)
+            micButton?.animate()?.scaleX(scale)?.scaleY(scale)?.setDuration(70)?.start()
+        }
+        val onStateCb: (Boolean) -> Unit = { active ->
+            listening = active
+            micButton?.text = if (active) "Stop" else "Speak"
+            micButton?.background = pillBg(if (active) "#E11D48" else "#1B6EF3")
+            if (!active) {
+                micButton?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start()
+            }
+        }
+        val onErrCb: (String) -> Unit = { err -> statusView?.text = err }
+
+        speech = SpeechController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
+        whisper = WhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
+        cloudStt = CloudWhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
     }
 
     override fun onDestroy() {
         speech.stop()
+        whisper.release()
+        cloudStt.stop()
         super.onDestroy()
     }
 
@@ -77,13 +89,13 @@ class FluentFlowVoiceIme : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0F172A"))
+            setBackgroundColor(Color.parseColor("#070B14")) // FluentFlow Brand Obsidian
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
 
         val status = TextView(this).apply {
-            text = "FluentFlow Voice · Tap Speak (works in Termux)"
-            setTextColor(Color.parseColor("#CBD5E1"))
+            text = "FluentFlow Voice · Ready (Direct Termux typing)"
+            setTextColor(Color.parseColor("#9FB0C9"))
             textSize = 13f
             gravity = Gravity.CENTER
             maxLines = 2
@@ -97,12 +109,12 @@ class FluentFlowVoiceIme : InputMethodService() {
 
         val switchBtn = Button(this).apply {
             text = "Keyboard"
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#E2E8F0"))
             isAllCaps = false
-            background = pillBg("#334155")
+            background = pillBg("#17233B")
             setPadding(dp(16), dp(8), dp(16), dp(8))
             setOnClickListener {
-                speech.stop()
+                stopAll()
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
                 imm.showInputMethodPicker()
             }
@@ -122,21 +134,18 @@ class FluentFlowVoiceIme : InputMethodService() {
             setOnClickListener { v ->
                 v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 if (listening) {
-                    speech.stop()
+                    stopAll()
                 } else {
-                    val prefs = repo.loadPrefs()
-                    val terms = repo.loadTerms().map { it.replacement }
-                    status.text = "Listening…"
-                    speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
+                    startActiveEngine(status)
                 }
             }
         }
 
-        val spaceBtn = Button(this).apply {
+        val enterBtn = Button(this).apply {
             text = "Enter"
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#E2E8F0"))
             isAllCaps = false
-            background = pillBg("#334155")
+            background = pillBg("#17233B")
             setPadding(dp(16), dp(8), dp(16), dp(8))
             setOnClickListener {
                 currentInputConnection?.commitText("\n", 1)
@@ -145,14 +154,40 @@ class FluentFlowVoiceIme : InputMethodService() {
 
         row.addView(switchBtn)
         row.addView(mic)
-        row.addView(spaceBtn)
-
+        row.addView(enterBtn)
         root.addView(status)
         root.addView(row)
 
         statusView = status
         micButton = mic
         return root
+    }
+
+    private fun stopAll() {
+        speech.stop()
+        whisper.stop()
+        cloudStt.stop()
+    }
+
+    private fun startActiveEngine(status: TextView) {
+        val prefs = repo.loadPrefs()
+        val terms = repo.loadTerms().map { it.replacement }
+        status.text = "Listening…"
+        when (prefs.speechEngine) {
+            "vps" -> cloudStt.start(RemoteSttProvider.VPS, prefs.vpsEndpointUrl, prefs.apiKey, prefs.pauseSeconds, prefs.speechLanguage)
+            "cloudflare" -> cloudStt.start(RemoteSttProvider.CLOUDFLARE, prefs.cloudflareWorkerUrl, prefs.apiKey, prefs.pauseSeconds, prefs.speechLanguage)
+            "groq" -> cloudStt.start(RemoteSttProvider.GROQ, "", prefs.groqApiKey, prefs.pauseSeconds, prefs.speechLanguage)
+            "whisper" -> {
+                val model = NativeBridge.models().find { it.id == prefs.activeWhisperModelId && it.category == "stt" }
+                val file = model?.let { installer.modelFile(it) }
+                if (model != null && file != null && installer.isInstalled(model)) {
+                    whisper.start(file, prefs.pauseSeconds, prefs.speechLanguage)
+                } else {
+                    speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
+                }
+            }
+            else -> speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
+        }
     }
 
     private fun pillBg(hex: String) = GradientDrawable().apply {

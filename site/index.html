@@ -4,27 +4,23 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentFlow — Fast AI Voice Dictation for Android</title>
-  <meta name="description" content="Download FluentFlow v2.2.0 APK. Bring-your-own protected VPS / Cloudflare Worker URL + API key, on-device whisper.cpp, Groq Large-v3 Turbo, and Material You UI." />
+  <meta name="description" content="Download FluentFlow v2.3.0 APK. Bold cobalt/cyan Brand Theme + Material You switcher, full multi-engine floating pill & Voice Keyboard (Termux & Discord fixes)." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
-    :root { --bg:#f6f8fc; --surface:#ffffff; --surface-alt:#ebf1fb; --text:#101828; --muted:#475467; --primary:#1b6ef3; --primary-hover:#1558c4; --accent:#00b4d8; --border:#dce4f0; --pill-bg:#dceaff; --pill-text:#0b3c8f; --shadow:0 12px 36px rgba(16,24,40,0.08); }
-    @media (prefers-color-scheme: dark) {
-      :root { --bg:#0d1117; --surface:#161b22; --surface-alt:#1f2630; --text:#e6edf3; --muted:#9ba7b4; --primary:#7ab0ff; --primary-hover:#9bc4ff; --accent:#38d3f0; --border:#2c3440; --pill-bg:#132c52; --pill-text:#b7d3ff; --shadow:0 12px 36px rgba(0,0,0,0.4); }
-    }
+    :root { --bg:#070b14; --surface:#0f172a; --surface-alt:#17233b; --text:#f1f5f9; --muted:#9fb0c9; --primary:#4f93ff; --primary-hover:#70a8ff; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.45); }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; min-height:100vh; }
     .wrap { max-width:720px; margin:0 auto; padding:36px 20px 64px; }
     .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:32px; }
     .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:1.2rem; }
-    .badge { background:var(--pill-bg); color:var(--pill-text); font-size:0.78rem; font-weight:600; padding:5px 11px; border-radius:999px; }
-    .hero { background:var(--surface); border:1px solid var(--border); border-radius:28px; padding:32px 26px; box-shadow:var(--shadow); text-align:center; }
-    .hero-mark { width:76px; height:76px; margin:0 auto 18px; background:var(--surface-alt); border-radius:22px; display:grid; place-items:center; }
-    h1 { font-size:clamp(1.75rem,5vw,2.3rem); line-height:1.15; letter-spacing:-0.03em; margin-bottom:12px; }
+    .badge { background:var(--pill-bg); color:var(--pill-text); font-size:0.78rem; font-weight:600; padding:5px 11px; border-radius:999px; border:1px solid #1e4285; }
+    .hero { background:var(--surface); border:1px solid var(--border); border-radius:28px; padding:34px 26px; box-shadow:var(--shadow); text-align:center; }
+    .hero-mark { width:78px; height:78px; margin:0 auto 18px; background:var(--surface-alt); border-radius:22px; display:grid; place-items:center; border:1px solid var(--border); }
+    h1 { font-size:clamp(1.75rem,5vw,2.35rem); line-height:1.15; letter-spacing:-0.03em; margin-bottom:12px; }
     .lead { color:var(--muted); font-size:1.02rem; max-width:520px; margin:0 auto 26px; }
     .cta-row { display:flex; flex-direction:column; align-items:center; gap:10px; }
-    .cta { display:inline-flex; align-items:center; justify-content:center; gap:10px; background:var(--primary); color:#fff; text-decoration:none; font-weight:650; font-size:1.02rem; padding:15px 28px; border-radius:999px; width:100%; max-width:340px; }
-    @media (prefers-color-scheme: dark) { .cta { color:#081933; } }
-    .gh-link { color:var(--primary); text-decoration:none; font-size:0.92rem; font-weight:600; }
+    .cta { display:inline-flex; align-items:center; justify-content:center; gap:10px; background:linear-gradient(135deg,#1b6ef3,#0096c7); color:#fff; text-decoration:none; font-weight:700; font-size:1.02rem; padding:15px 30px; border-radius:999px; width:100%; max-width:340px; }
+    .gh-link { color:var(--accent); text-decoration:none; font-size:0.92rem; font-weight:600; }
     .meta-row { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 18px; margin-top:16px; font-size:0.85rem; color:var(--muted); }
     .section { background:var(--surface); border:1px solid var(--border); border-radius:22px; padding:22px; margin-top:16px; }
     .section h2 { font-size:1.08rem; margin-bottom:12px; }
@@ -41,53 +37,54 @@
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 256 256" aria-hidden="true">
           <g transform="translate(-14 0)">
-            <path fill="var(--primary)" d="M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z"/>
-            <path fill="none" stroke="var(--accent)" stroke-width="26" stroke-linecap="round" d="M138 190c14-18 28-18 42 0s28 18 42 0"/>
+            <path fill="#1b6ef3" d="M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z"/>
+            <path fill="none" stroke="#22d3ee" stroke-width="26" stroke-linecap="round" d="M138 190c14-18 28-18 42 0s28 18 42 0"/>
           </g>
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v2.2.0 · Latest</span>
+      <span class="badge">v2.3.0 · Latest</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
         <svg width="50" height="50" viewBox="0 0 256 256" aria-hidden="true">
           <g transform="translate(-14 0)">
-            <path fill="var(--primary)" d="M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z"/>
-            <path fill="none" stroke="var(--accent)" stroke-width="26" stroke-linecap="round" d="M138 190c14-18 28-18 42 0s28 18 42 0"/>
+            <path fill="#1b6ef3" d="M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z"/>
+            <path fill="none" stroke="#22d3ee" stroke-width="26" stroke-linecap="round" d="M138 190c14-18 28-18 42 0s28 18 42 0"/>
           </g>
         </svg>
       </div>
-      <h1>Private by default.<br/>Bring your own endpoint.</h1>
-      <p class="lead">No personal URLs or keys in the app or GitHub repo. Protect your own VPS or Cloudflare Worker with <code>X-App-Key</code> authentication.</p>
+      <h1>Bold brand identity.<br/>Works everywhere.</h1>
+      <p class="lead">Signature Cobalt &amp; Cyan theme with live switcher to Material You, multi-engine Floating Pill &amp; Voice Keyboard, sharper Discord injection, and clean VPS URL + Key inputs.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v2.2.0.apk" download="FluentFlow-v2.2.0.apk">
+        <a class="cta" href="/FluentFlow-v2.3.0.apk" download="FluentFlow-v2.3.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          Download APK (41M)
+          Download APK (40.0 MB)
         </a>
         <a class="gh-link" href="https://github.com/ItzPhantomm/FluentFlow" target="_blank" rel="noopener">View source &amp; releases on GitHub →</a>
       </div>
       <div class="meta-row">
-        <span>Android 8.0+</span><span>·</span><span>ARM64 Native Whisper</span><span>·</span><span>Zero Retention</span>
+        <span>Android 8.0+</span><span>·</span><span>ARM64 Native Whisper</span><span>·</span><span>Apache-2.0</span>
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v2.2.0</h2>
+      <h2>What's new in v2.3.0</h2>
       <ul class="notes">
-        <li><strong>Removed All Personal URLs:</strong> No private VPS or Cloudflare Worker endpoints are embedded in the APK or GitHub source — everyone brings their own URL.</li>
-        <li><strong>API Key Protection (<code>X-App-Key</code>):</strong> Both the self-hostable VPS server (<code>site/server.py</code>) and Cloudflare Worker (<code>cloudflare/worker.js</code>) enforce secret key authentication (returning <code>HTTP 401</code> to unauthorized callers).</li>
-        <li><strong>Built-in API Key Field:</strong> Paste your personal endpoint URL and optional <code>X-App-Key</code> right inside <strong>Models &amp; System</strong>.</li>
+        <li><strong>FluentFlow Signature Brand Theme:</strong> Bold electric cobalt (<code>#1B6EF3</code>) + vivid cyan (<code>#00B4D8</code>) palette on crisp obsidian dark &amp; glacier light surfaces, plus instant switcher for <code>FluentFlow Brand</code>, <code>Material You</code>, <code>Obsidian Dark</code>, and <code>Glacier Light</code>.</li>
+        <li><strong>Floating Pill &amp; Voice Keyboard Use ALL 5 Engines:</strong> Both now honor your selected engine (<code>VPS</code>, <code>Cloudflare</code>, <code>Groq</code>, <code>Local Whisper</code>, <code>Android STT</code>).</li>
+        <li><strong>Discord &amp; Termux Fixes:</strong> Smarter React Native editable-box detection for Discord + full <code>Message @</code> / <code>Message #</code> placeholder suppression.</li>
+        <li><strong>Clean VPS Inputs:</strong> Directly shows empty <strong>Type your VPS URL</strong> + <strong>API Key (X-App-Key)</strong> + <strong>Self-hosting Guide</strong> (no hidden Change URL button, no pre-filled URL).</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: 17aef8734c02b6e163cc7dbc3124d54200452b3e61d4eb88ec47c7099e235f29</span>
+        <span id="sha">SHA-256: 5ba4ace1d227325240324e06cb49ad9fc6a2c77cce3487ebd1e34763d4fd6cab</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v2.2.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v2.3.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("17aef8734c02b6e163cc7dbc3124d54200452b3e61d4eb88ec47c7099e235f29").then(() => {
+      navigator.clipboard.writeText("5ba4ace1d227325240324e06cb49ad9fc6a2c77cce3487ebd1e34763d4fd6cab").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });
