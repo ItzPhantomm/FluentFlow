@@ -15,6 +15,16 @@ data class ClipItem(
     val pinned: Boolean = false
 )
 
+data class FlowStats(
+    val totalDictations: Int = 0,
+    val totalWords: Int = 0,
+    val totalFillersRemoved: Int = 0,
+    val totalLatencyMicros: Long = 0L
+) {
+    val avgLatencyMicros: Long get() = if (totalDictations > 0) totalLatencyMicros / totalDictations else 0L
+    val minutesSaved: Int get() = (totalWords / 40).coerceAtLeast(0)
+}
+
 data class AppPrefs(
     val activeStyle: String = "auto",
     val fillerLevel: String = "balanced",
@@ -37,7 +47,15 @@ data class AppPrefs(
     val cloudflareWorkerUrl: String = "",
     val apiKey: String = "",
     val groqApiKey: String = "",
-    val themeMode: String = "brand"
+    val themeMode: String = "brand",
+    val autoFallbackEngine: Boolean = true,
+    val perAppStyles: Map<String, String> = defaultPerAppStyles()
+)
+
+fun defaultPerAppStyles(): Map<String, String> = mapOf(
+    "com.termux" to "code",
+    "com.discord" to "concise",
+    "com.google.android.gm" to "email"
 )
 
 class AppRepository(context: Context) {
@@ -65,8 +83,31 @@ class AppRepository(context: Context) {
         cloudflareWorkerUrl = store.getString("cf_worker_url", "") ?: "",
         apiKey = store.getString("app_api_key", "") ?: "",
         groqApiKey = store.getString("groq_api_key", "") ?: "",
-        themeMode = store.getString("theme_mode", "brand") ?: "brand"
+        themeMode = store.getString("theme_mode", "brand") ?: "brand",
+        autoFallbackEngine = store.getBoolean("auto_fallback_engine", true),
+        perAppStyles = loadPerAppStyles()
     )
+
+    private fun loadPerAppStyles(): Map<String, String> {
+        val raw = store.getString("per_app_styles", null) ?: return defaultPerAppStyles()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                obj.keys().forEach { k ->
+                    val v = obj.optString(k)
+                    if (k.isNotBlank() && v.isNotBlank()) put(k, v)
+                }
+            }
+        }.getOrElse { defaultPerAppStyles() }
+    }
+
+    private fun encodePerAppStyles(map: Map<String, String>): String {
+        val obj = JSONObject()
+        map.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) obj.put(k, v)
+        }
+        return obj.toString()
+    }
 
     fun savePrefs(prefs: AppPrefs) {
         store.edit()
@@ -92,7 +133,118 @@ class AppRepository(context: Context) {
             .putString("app_api_key", prefs.apiKey)
             .putString("groq_api_key", prefs.groqApiKey)
             .putString("theme_mode", prefs.themeMode)
+            .putBoolean("auto_fallback_engine", prefs.autoFallbackEngine)
+            .putString("per_app_styles", encodePerAppStyles(prefs.perAppStyles))
             .apply()
+    }
+
+    fun loadStats(): FlowStats = FlowStats(
+        totalDictations = store.getInt("stat_dictations", 0),
+        totalWords = store.getInt("stat_words", 0),
+        totalFillersRemoved = store.getInt("stat_fillers", 0),
+        totalLatencyMicros = store.getLong("stat_latency_us", 0L)
+    )
+
+    fun recordDictationStat(words: Int, fillersRemoved: Int, latencyMicros: Long) {
+        val cur = loadStats()
+        store.edit()
+            .putInt("stat_dictations", cur.totalDictations + 1)
+            .putInt("stat_words", cur.totalWords + words.coerceAtLeast(0))
+            .putInt("stat_fillers", cur.totalFillersRemoved + fillersRemoved.coerceAtLeast(0))
+            .putLong("stat_latency_us", cur.totalLatencyMicros + latencyMicros.coerceAtLeast(0L))
+            .apply()
+    }
+
+    fun exportBackupJson(includeKeys: Boolean = false): String {
+        val p = loadPrefs()
+        val prefsObj = JSONObject()
+            .put("activeStyle", p.activeStyle)
+            .put("fillerLevel", p.fillerLevel)
+            .put("autoCopy", p.autoCopy)
+            .put("offlineOnly", p.offlineOnly)
+            .put("pauseSeconds", p.pauseSeconds)
+            .put("speechLanguage", p.speechLanguage)
+            .put("speechEngine", p.speechEngine)
+            .put("themeMode", p.themeMode)
+            .put("autoFallbackEngine", p.autoFallbackEngine)
+            .put("perAppStyles", JSONObject(p.perAppStyles))
+        if (includeKeys) {
+            prefsObj
+                .put("vpsEndpointUrl", p.vpsEndpointUrl)
+                .put("cloudflareWorkerUrl", p.cloudflareWorkerUrl)
+                .put("apiKey", p.apiKey)
+                .put("groqApiKey", p.groqApiKey)
+        }
+        val termsArr = JSONArray().apply {
+            loadTerms().forEach { t ->
+                put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("spoken", t.spoken)
+                        .put("replacement", t.replacement)
+                        .put("case", t.caseSensitive)
+                )
+            }
+        }
+        return JSONObject()
+            .put("app", "FluentFlow")
+            .put("version", 1)
+            .put("prefs", prefsObj)
+            .put("terms", termsArr)
+            .toString(2)
+    }
+
+    fun importBackupJson(rawJson: String): Result<String> = runCatching {
+        val root = JSONObject(rawJson)
+        val cur = loadPrefs()
+        val po = root.optJSONObject("prefs")
+        if (po != null) {
+            val rulesObj = po.optJSONObject("perAppStyles")
+            val rulesMap = if (rulesObj != null) {
+                buildMap {
+                    rulesObj.keys().forEach { k ->
+                        val v = rulesObj.optString(k)
+                        if (k.isNotBlank() && v.isNotBlank()) put(k, v)
+                    }
+                }
+            } else cur.perAppStyles
+            savePrefs(
+                cur.copy(
+                    activeStyle = po.optString("activeStyle", cur.activeStyle),
+                    fillerLevel = po.optString("fillerLevel", cur.fillerLevel),
+                    autoCopy = po.optBoolean("autoCopy", cur.autoCopy),
+                    offlineOnly = po.optBoolean("offlineOnly", cur.offlineOnly),
+                    pauseSeconds = po.optInt("pauseSeconds", cur.pauseSeconds),
+                    speechLanguage = po.optString("speechLanguage", cur.speechLanguage),
+                    speechEngine = po.optString("speechEngine", cur.speechEngine),
+                    themeMode = po.optString("themeMode", cur.themeMode),
+                    autoFallbackEngine = po.optBoolean("autoFallbackEngine", cur.autoFallbackEngine),
+                    perAppStyles = rulesMap,
+                    vpsEndpointUrl = po.optString("vpsEndpointUrl", cur.vpsEndpointUrl),
+                    cloudflareWorkerUrl = po.optString("cloudflareWorkerUrl", cur.cloudflareWorkerUrl),
+                    apiKey = po.optString("apiKey", cur.apiKey),
+                    groqApiKey = po.optString("groqApiKey", cur.groqApiKey)
+                )
+            )
+        }
+        val ta = root.optJSONArray("terms")
+        var termCount = 0
+        if (ta != null) {
+            val imported = List(ta.length()) { idx ->
+                val o = ta.getJSONObject(idx)
+                DictTerm(
+                    id = o.optString("id", UUID.randomUUID().toString()),
+                    spoken = o.optString("spoken"),
+                    replacement = o.optString("replacement"),
+                    caseSensitive = o.optBoolean("case", false)
+                )
+            }.filter { it.spoken.isNotBlank() && it.replacement.isNotBlank() }
+            if (imported.isNotEmpty()) {
+                saveTerms(imported)
+                termCount = imported.size
+            }
+        }
+        "Restored settings and $termCount dictionary/snippet entries."
     }
 
     fun loadTerms(): List<DictTerm> {

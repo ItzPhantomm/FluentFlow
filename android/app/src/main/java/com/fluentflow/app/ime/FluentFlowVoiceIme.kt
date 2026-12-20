@@ -45,16 +45,19 @@ class FluentFlowVoiceIme : InputMethodService() {
             val prefs = repo.loadPrefs()
             val terms = repo.loadTerms()
             val pkg = currentInputEditorInfo?.packageName.orEmpty()
-            val polished = NativeBridge.polish(
+            val effectiveStyle = NativeBridge.resolveEffectiveStyle(prefs.activeStyle, pkg, prefs.perAppStyles)
+            val out = NativeBridge.polish(
                 rawText = raw,
-                styleId = prefs.activeStyle,
+                styleId = effectiveStyle,
                 fillerLevel = prefs.fillerLevel,
                 terms = terms,
                 appPackage = pkg
-            ).polishedText
+            )
+            val polished = out.polishedText
             if (polished.isNotBlank()) {
                 currentInputConnection?.commitText(polished, 1)
-                statusView?.text = "Inserted ✓"
+                repo.recordDictationStat(out.wordCountPolished, out.fillersRemoved, out.latencyMicros)
+                statusView?.text = "Inserted ✓ (${out.styleId})"
             } else {
                 statusView?.text = "Tap Speak to dictate"
             }
@@ -72,10 +75,26 @@ class FluentFlowVoiceIme : InputMethodService() {
             }
         }
         val onErrCb: (String) -> Unit = { err -> statusView?.text = err }
+        val onCloudErrCb: (String) -> Unit = { err ->
+            val prefs = repo.loadPrefs()
+            if (prefs.autoFallbackEngine && !err.contains("No speech", ignoreCase = true)) {
+                statusView?.text = "Fallback → local ($err)"
+                val terms = repo.loadTerms().map { it.replacement }
+                val model = NativeBridge.models().find { it.id == prefs.activeWhisperModelId && it.category == "stt" }
+                val file = model?.let { installer.modelFile(it) }
+                if (model != null && file != null && installer.isInstalled(model)) {
+                    whisper.start(file, prefs.pauseSeconds, prefs.speechLanguage)
+                } else {
+                    speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
+                }
+            } else {
+                statusView?.text = err
+            }
+        }
 
         speech = SpeechController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
         whisper = WhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
-        cloudStt = CloudWhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
+        cloudStt = CloudWhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onCloudErrCb)
     }
 
     override fun onDestroy() {

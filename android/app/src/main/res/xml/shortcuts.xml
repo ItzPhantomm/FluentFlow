@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="start_dictation"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_dictate_short"
+        android:shortcutLongLabel="@string/shortcut_dictate_long">
+        <intent
+            android:action="com.fluentflow.app.ACTION_DICTATE"
+            android:targetPackage="com.fluentflow.app"
+            android:targetClass="com.fluentflow.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="toggle_pill"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_pill_short"
+        android:shortcutLongLabel="@string/shortcut_pill_long">
+        <intent
+            android:action="com.fluentflow.app.ACTION_TOGGLE_PILL"
+            android:targetPackage="com.fluentflow.app"
+            android:targetClass="com.fluentflow.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="switch_keyboard"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_ime_short"
+        android:shortcutLongLabel="@string/shortcut_ime_long">
+        <intent
+            android:action="com.fluentflow.app.ACTION_SWITCH_IME"
+            android:targetPackage="com.fluentflow.app"
+            android:targetClass="com.fluentflow.app.MainActivity" />
+    </shortcut>
+</shortcuts>

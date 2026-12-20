@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val initialAction = intent?.action ?: intent?.getStringExtra(EXTRA_ACTION)
         setContent {
             val context = LocalContext.current
             val repo = remember { AppRepository(context) }
@@ -90,7 +91,10 @@ class MainActivity : ComponentActivity() {
             FluentFlowTheme(themeMode = themeMode) {
                 var showSplash by remember { mutableStateOf(true) }
                 Box {
-                    FluentFlowRoot(onThemeChanged = { themeMode = it })
+                    FluentFlowRoot(
+                        initialAction = initialAction,
+                        onThemeChanged = { themeMode = it }
+                    )
                     if (showSplash) {
                         StartupSplash(onFinished = { showSplash = false })
                     }
@@ -98,10 +102,21 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    companion object {
+        const val EXTRA_ACTION = "extra_action"
+        const val ACTION_DICTATE = "com.fluentflow.app.ACTION_DICTATE"
+        const val ACTION_TOGGLE_PILL = "com.fluentflow.app.ACTION_TOGGLE_PILL"
+        const val ACTION_SWITCH_IME = "com.fluentflow.app.ACTION_SWITCH_IME"
+        const val ACTION_OPEN_SETTINGS = "com.fluentflow.app.ACTION_OPEN_SETTINGS"
+    }
 }
 
 @Composable
-private fun FluentFlowRoot(onThemeChanged: (String) -> Unit = {}) {
+private fun FluentFlowRoot(
+    initialAction: String? = null,
+    onThemeChanged: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val repo = remember { AppRepository(context) }
@@ -113,6 +128,7 @@ private fun FluentFlowRoot(onThemeChanged: (String) -> Unit = {}) {
     var prefs by remember { mutableStateOf(repo.loadPrefs()) }
     var terms by remember { mutableStateOf(repo.loadTerms()) }
     var clips by remember { mutableStateOf(repo.loadHistory()) }
+    var stats by remember { mutableStateOf(repo.loadStats()) }
     var rawText by remember { mutableStateOf("") }
     var aiOverrideText by remember { mutableStateOf<String?>(null) }
     var listening by remember { mutableStateOf(false) }
@@ -197,6 +213,92 @@ private fun FluentFlowRoot(onThemeChanged: (String) -> Unit = {}) {
         scope.launch { snackbar.showSnackbar("Copied to clipboard") }
     }
 
+    val exportHistoryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/markdown")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val md = buildString {
+                    appendLine("# FluentFlow Dictation History")
+                    appendLine()
+                    clips.forEach { c ->
+                        appendLine("## ${c.styleId} · ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(c.createdAt))}")
+                        appendLine()
+                        appendLine(c.polished)
+                        appendLine()
+                    }
+                }
+                context.contentResolver.openOutputStream(uri)?.use { it.write(md.toByteArray()) }
+                scope.launch { snackbar.showSnackbar("History exported (${clips.size} clips)") }
+            }.onFailure {
+                scope.launch { snackbar.showSnackbar("Export failed: ${it.message}") }
+            }
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = repo.exportBackupJson(includeKeys = false)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+                scope.launch { snackbar.showSnackbar("Backup exported (API keys excluded)") }
+            }.onFailure {
+                scope.launch { snackbar.showSnackbar("Backup failed: ${it.message}") }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                repo.importBackupJson(raw).onSuccess { msg ->
+                    prefs = repo.loadPrefs()
+                    terms = repo.loadTerms()
+                    onThemeChanged(prefs.themeMode)
+                    scope.launch { snackbar.showSnackbar(msg) }
+                }.onFailure {
+                    scope.launch { snackbar.showSnackbar("Invalid backup file") }
+                }
+            }.onFailure {
+                scope.launch { snackbar.showSnackbar("Restore failed: ${it.message}") }
+            }
+        }
+    }
+
+    LaunchedEffect(initialAction) {
+        when (initialAction) {
+            MainActivity.ACTION_OPEN_SETTINGS -> tab = 3
+            MainActivity.ACTION_TOGGLE_PILL -> {
+                if (Settings.canDrawOverlays(context)) {
+                    if (FloatingBubbleService.isRunning) {
+                        FloatingBubbleService.stop(context)
+                        bubbleRunning = false
+                        prefs = prefs.copy(bubbleEnabled = false)
+                    } else {
+                        FloatingBubbleService.start(context)
+                        bubbleRunning = true
+                        prefs = prefs.copy(bubbleEnabled = true)
+                    }
+                    repo.savePrefs(prefs)
+                } else {
+                    tab = 3
+                }
+            }
+            MainActivity.ACTION_SWITCH_IME -> {
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                imm.showInputMethodPicker()
+            }
+            MainActivity.ACTION_DICTATE -> {
+                tab = 0
+            }
+        }
+    }
+
     fun saveClip(raw: String, polished: String) {
         if (polished.isBlank()) return
         val item = ClipItem(
@@ -211,13 +313,16 @@ private fun FluentFlowRoot(onThemeChanged: (String) -> Unit = {}) {
     }
 
     fun runActiveModelPolish(finalRaw: String) {
-        val base = NativeBridge.polish(
+        val out = NativeBridge.polish(
             finalRaw,
             prefs.activeStyle,
             prefs.fillerLevel,
             terms,
             FluentAccessibilityService.lastAppPackage
-        ).polishedText
+        )
+        val base = out.polishedText
+        repo.recordDictationStat(out.wordCountPolished, out.fillersRemoved, out.latencyMicros)
+        stats = repo.loadStats()
         val activeModel = models.find { it.id == prefs.activeModelId }
 
         val shouldRunLocalFile = prefs.unifiedPipeline &&
@@ -601,6 +706,7 @@ private fun FluentFlowRoot(onThemeChanged: (String) -> Unit = {}) {
                     )
                     2 -> HistoryScreen(
                         clips = clips,
+                        stats = stats,
                         onCopy = ::copyText,
                         onPin = { id ->
                             clips = clips.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }
@@ -613,7 +719,8 @@ private fun FluentFlowRoot(onThemeChanged: (String) -> Unit = {}) {
                         onReuse = { raw ->
                             rawText = raw
                             tab = 0
-                        }
+                        },
+                        onExportHistory = { exportHistoryLauncher.launch("fluentflow-history.md") }
                     )
                     else -> SettingsScreen(
                         prefs = prefs,
@@ -681,7 +788,9 @@ private fun FluentFlowRoot(onThemeChanged: (String) -> Unit = {}) {
                             }
                         },
                         onCheckUpdates = ::checkForUpdates,
-                        onOpenOnboarding = { showOnboarding = true }
+                        onOpenOnboarding = { showOnboarding = true },
+                        onExportBackup = { exportBackupLauncher.launch("fluentflow-backup.json") },
+                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
                     )
                 }
             }

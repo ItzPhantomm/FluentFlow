@@ -23,6 +23,12 @@ enum class RemoteSttProvider {
     GROQ
 }
 
+data class EndpointTestResult(
+    val ok: Boolean,
+    val latencyMs: Long,
+    val message: String
+)
+
 /**
  * Records 16kHz mono PCM16 audio in memory, encodes as WAV, sends to VPS (zero-retention),
  * Cloudflare Workers AI, or Groq Whisper Large-v3 Turbo, and discards audio immediately.
@@ -261,5 +267,94 @@ class CloudWhisperController(
             d.write(pcm)
         }
         return out.toByteArray()
+    }
+
+    companion object {
+        fun testEndpoint(
+            provider: RemoteSttProvider,
+            endpointUrl: String,
+            apiKey: String,
+            onResult: (EndpointTestResult) -> Unit
+        ) {
+            val main = Handler(Looper.getMainLooper())
+            val trimmedUrl = endpointUrl.trim().trimEnd('/')
+            val trimmedKey = apiKey.trim()
+
+            if (provider != RemoteSttProvider.GROQ && trimmedUrl.isBlank()) {
+                main.post { onResult(EndpointTestResult(false, 0L, "Enter an endpoint URL first.")) }
+                return
+            }
+            if (provider == RemoteSttProvider.GROQ && trimmedKey.isBlank()) {
+                main.post { onResult(EndpointTestResult(false, 0L, "Enter your Groq API key first.")) }
+                return
+            }
+
+            thread(name = "fluentflow-endpoint-test", start = true) {
+                val startNs = System.nanoTime()
+                val res = runCatching {
+                    val targetUrl = when (provider) {
+                        RemoteSttProvider.VPS -> {
+                            when {
+                                trimmedUrl.endsWith("/api/transcribe") -> trimmedUrl.removeSuffix("/api/transcribe") + "/api/health"
+                                trimmedUrl.endsWith("/transcribe") -> trimmedUrl.removeSuffix("/transcribe") + "/health"
+                                else -> "$trimmedUrl/api/health"
+                            }
+                        }
+                        RemoteSttProvider.CLOUDFLARE -> {
+                            when {
+                                trimmedUrl.endsWith("/transcribe") -> trimmedUrl.removeSuffix("/transcribe") + "/health"
+                                else -> "$trimmedUrl/health"
+                            }
+                        }
+                        RemoteSttProvider.GROQ -> "https://api.groq.com/openai/v1/models"
+                    }
+
+                    val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8_000
+                        readTimeout = 8_000
+                        if (provider == RemoteSttProvider.GROQ) {
+                            setRequestProperty("Authorization", "Bearer $trimmedKey")
+                        } else if (trimmedKey.isNotBlank()) {
+                            setRequestProperty("X-App-Key", trimmedKey)
+                        }
+                    }
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    conn.disconnect()
+                    val latencyMs = (System.nanoTime() - startNs) / 1_000_000L
+
+                    if (code !in 200..299) {
+                        val hint = when (code) {
+                            401, 403 -> "Unauthorized — check API key"
+                            404 -> "Not found — check URL path"
+                            else -> "HTTP $code"
+                        }
+                        EndpointTestResult(false, latencyMs, hint)
+                    } else {
+                        val engine = runCatching { JSONObject(body).optString("engine") }.getOrNull().orEmpty()
+                        val authReq = runCatching { JSONObject(body).optBoolean("auth", false) }.getOrDefault(false)
+                        val keyNote = if (authReq && trimmedKey.isBlank() && provider != RemoteSttProvider.GROQ) {
+                            " (auth required: paste X-App-Key)"
+                        } else ""
+                        val label = when {
+                            provider == RemoteSttProvider.GROQ -> "Groq ready"
+                            engine.isNotBlank() -> engine
+                            else -> "Online"
+                        }
+                        EndpointTestResult(
+                            ok = !(authReq && trimmedKey.isBlank() && provider != RemoteSttProvider.GROQ),
+                            latencyMs = latencyMs,
+                            message = "$label · ${latencyMs} ms$keyNote"
+                        )
+                    }
+                }.getOrElse { err ->
+                    val latencyMs = (System.nanoTime() - startNs) / 1_000_000L
+                    EndpointTestResult(false, latencyMs, err.message ?: "Connection failed")
+                }
+                main.post { onResult(res) }
+            }
+        }
     }
 }

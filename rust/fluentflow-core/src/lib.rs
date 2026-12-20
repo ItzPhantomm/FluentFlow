@@ -206,4 +206,40 @@ mod tests {
         assert!(models.len() >= 4);
         assert!(models.iter().any(|m| !m.requires_token && !m.download_url.is_empty()));
     }
+
+    #[test]
+    fn code_mode_formats_flags_casing_and_termux_context() {
+        let dict = CustomDictionary::from_entries(vec![DictionaryEntry {
+            spoken: "insert sign off".into(),
+            replacement: "Best regards,\n{{date}}".into(),
+            case_sensitive: false,
+        }]);
+        let res = process_transcript_with_context(
+            "git commit dash m snake case fix auth bug double dash amend",
+            WritingStyle::Auto,
+            FillerLevel::Balanced,
+            &dict,
+            "com.termux",
+        );
+        assert_eq!(res.style, "code");
+        assert_eq!(res.detected_context, "Terminal");
+        assert_eq!(res.polished_text, "git commit -m fix_auth_bug --amend");
+
+        let camel = process_transcript(
+            "const camel case user profile token",
+            WritingStyle::Code,
+            FillerLevel::Balanced,
+            &dict,
+        );
+        assert_eq!(camel.polished_text, "const userProfileToken");
+
+        let snippet = process_transcript(
+            "insert sign off",
+            WritingStyle::Code,
+            FillerLevel::Balanced,
+            &dict,
+        );
+        assert_eq!(snippet.polished_text, "Best regards,\n{{date}}");
+        assert_eq!(snippet.dictionary_hits, 1);
+    }
 }

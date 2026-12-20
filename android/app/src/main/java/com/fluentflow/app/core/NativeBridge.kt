@@ -2,6 +2,9 @@ package com.fluentflow.app.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class CleanupOutput(
     val rawText: String,
@@ -96,9 +99,11 @@ object NativeBridge {
             }.getOrNull()
             if (!payload.isNullOrBlank()) {
                 val obj = JSONObject(payload)
+                val polishedRaw = obj.optString("polished_text", rawText)
+                val polishedFinal = resolveSnippetTemplates(polishedRaw)
                 return CleanupOutput(
                     rawText = obj.optString("raw_text", rawText),
-                    polishedText = obj.optString("polished_text", rawText),
+                    polishedText = polishedFinal,
                     styleId = obj.optString("style", styleId),
                     detectedContext = obj.optString("detected_context", styleId),
                     fillersRemoved = obj.optInt("fillers_removed", 0),
@@ -174,5 +179,29 @@ object NativeBridge {
         return runCatching {
             JSONObject(nativeAnalyzePcm16(samples, thresholdDbfs)).optDouble("level", 0.0).toFloat()
         }.getOrDefault(0f)
+    }
+
+    fun resolveSnippetTemplates(text: String): String {
+        if (!text.contains("{{")) return text
+        val now = Date()
+        val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(now)
+        val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        return text
+            .replace("{{date}}", dateStr)
+            .replace("{{time}}", timeStr)
+    }
+
+    fun resolveEffectiveStyle(
+        requestedStyle: String,
+        appPackage: String,
+        perAppStyles: Map<String, String>
+    ): String {
+        if (appPackage.isNotBlank()) {
+            perAppStyles[appPackage]?.let { if (it.isNotBlank()) return it }
+            perAppStyles.entries.firstOrNull { (pkg, _) ->
+                pkg.isNotBlank() && appPackage.contains(pkg, ignoreCase = true)
+            }?.value?.let { if (it.isNotBlank()) return it }
+        }
+        return requestedStyle
     }
 }

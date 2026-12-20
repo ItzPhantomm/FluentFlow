@@ -91,10 +91,20 @@ class FloatingBubbleService : Service() {
             updateBubbleState(BubbleState.IDLE)
             Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
         }
+        val onCloudErrCb: (String) -> Unit = { err ->
+            val prefs = repo.loadPrefs()
+            if (prefs.autoFallbackEngine && !err.contains("No speech", ignoreCase = true)) {
+                Toast.makeText(this, "Fallback active ($err)", Toast.LENGTH_SHORT).show()
+                startLocalFallback(prefs)
+            } else {
+                updateBubbleState(BubbleState.IDLE)
+                Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+            }
+        }
 
         speech = SpeechController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
         whisper = WhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
-        cloudStt = CloudWhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onErrCb)
+        cloudStt = CloudWhisperController(this, onPartialCb, onFinalCb, onAmpCb, onStateCb, onCloudErrCb)
 
         startForeground(NOTIF_ID, buildNotification())
         showBubble()
@@ -126,18 +136,31 @@ class FloatingBubbleService : Service() {
         rootPill = null
     }
 
+    private fun startLocalFallback(prefs: com.fluentflow.app.data.AppPrefs) {
+        val terms = repo.loadTerms().map { it.replacement }
+        val model = NativeBridge.models().find { it.id == prefs.activeWhisperModelId && it.category == "stt" }
+        val file = model?.let { installer.modelFile(it) }
+        if (model != null && file != null && installer.isInstalled(model)) {
+            whisper.start(file, prefs.pauseSeconds, prefs.speechLanguage)
+        } else {
+            speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
+        }
+    }
+
     private fun handleDictationComplete(raw: String) {
         updateBubbleState(BubbleState.POLISHING)
         val prefs = repo.loadPrefs()
         val terms = repo.loadTerms()
         val targetPkg = FluentAccessibilityService.lastAppPackage
-        val polished = NativeBridge.polish(
+        val effectiveStyle = NativeBridge.resolveEffectiveStyle(prefs.activeStyle, targetPkg, prefs.perAppStyles)
+        val out = NativeBridge.polish(
             rawText = raw,
-            styleId = prefs.activeStyle,
+            styleId = effectiveStyle,
             fillerLevel = prefs.fillerLevel,
             terms = terms,
             appPackage = targetPkg
-        ).polishedText
+        )
+        val polished = out.polishedText
 
         if (polished.isNotBlank()) {
             val result = if (prefs.autoInjectText) {
@@ -146,6 +169,13 @@ class FloatingBubbleService : Service() {
 
             when (result) {
                 InjectResult.INSERTED, InjectResult.PASTED -> Unit
+                InjectResult.PASSWORD_PROTECTED -> {
+                    Toast.makeText(
+                        this,
+                        "Password field protected — text was not injected or copied.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
                 InjectResult.COPIED_ONLY_TERMUX -> {
                     Toast.makeText(
                         this,
@@ -160,16 +190,19 @@ class FloatingBubbleService : Service() {
                 }
             }
 
-            val updated = listOf(
-                ClipItem(
-                    id = UUID.randomUUID().toString(),
-                    raw = raw,
-                    polished = polished,
-                    styleId = prefs.activeStyle,
-                    createdAt = System.currentTimeMillis()
-                )
-            ) + repo.loadHistory()
-            repo.saveHistory(updated)
+            if (result != InjectResult.PASSWORD_PROTECTED) {
+                repo.recordDictationStat(out.wordCountPolished, out.fillersRemoved, out.latencyMicros)
+                val updated = listOf(
+                    ClipItem(
+                        id = UUID.randomUUID().toString(),
+                        raw = raw,
+                        polished = polished,
+                        styleId = out.styleId,
+                        createdAt = System.currentTimeMillis()
+                    )
+                ) + repo.loadHistory()
+                repo.saveHistory(updated)
+            }
 
             updateBubbleState(BubbleState.DONE)
             handler.postDelayed({ updateBubbleState(BubbleState.IDLE) }, 750)

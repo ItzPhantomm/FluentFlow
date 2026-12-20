@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentFlow — Fast AI Voice Dictation for Android</title>
-  <meta name="description" content="Download FluentFlow v2.3.0 APK. Bold cobalt/cyan Brand Theme + Material You switcher, full multi-engine floating pill & Voice Keyboard (Termux & Discord fixes)." />
+  <meta name="description" content="Download FluentFlow v2.4.0 APK. Rust Code/Terminal mode, dynamic snippets, Quick Settings tile, app shortcuts, password guard, endpoint latency test, auto-fallback, per-app styles, Flow Stats, and backup/restore." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
     :root { --bg:#070b14; --surface:#0f172a; --surface-alt:#17233b; --text:#f1f5f9; --muted:#9fb0c9; --primary:#4f93ff; --primary-hover:#70a8ff; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.45); }
@@ -43,7 +43,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v2.3.0 · Latest</span>
+      <span class="badge">v2.4.0 · Latest</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -54,10 +54,10 @@
           </g>
         </svg>
       </div>
-      <h1>Bold brand identity.<br/>Works everywhere.</h1>
-      <p class="lead">Signature Cobalt &amp; Cyan theme with live switcher to Material You, multi-engine Floating Pill &amp; Voice Keyboard, sharper Discord injection, and clean VPS URL + Key inputs.</p>
+      <h1>Power features.<br/>Zero bloat.</h1>
+      <p class="lead">Quick Settings tile, app shortcuts, password-field guard, endpoint latency tests, auto-fallback engine, Rust Code/Terminal mode, dynamic snippets, per-app styles, Flow Stats, and backup/restore.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v2.3.0.apk" download="FluentFlow-v2.3.0.apk">
+        <a class="cta" href="/FluentFlow-v2.4.0.apk" download="FluentFlow-v2.4.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download APK (40.0 MB)
         </a>
@@ -68,23 +68,23 @@
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v2.3.0</h2>
+      <h2>What's new in v2.4.0</h2>
       <ul class="notes">
-        <li><strong>FluentFlow Signature Brand Theme:</strong> Bold electric cobalt (<code>#1B6EF3</code>) + vivid cyan (<code>#00B4D8</code>) palette on crisp obsidian dark &amp; glacier light surfaces, plus instant switcher for <code>FluentFlow Brand</code>, <code>Material You</code>, <code>Obsidian Dark</code>, and <code>Glacier Light</code>.</li>
-        <li><strong>Floating Pill &amp; Voice Keyboard Use ALL 5 Engines:</strong> Both now honor your selected engine (<code>VPS</code>, <code>Cloudflare</code>, <code>Groq</code>, <code>Local Whisper</code>, <code>Android STT</code>).</li>
-        <li><strong>Discord &amp; Termux Fixes:</strong> Smarter React Native editable-box detection for Discord + full <code>Message @</code> / <code>Message #</code> placeholder suppression.</li>
-        <li><strong>Clean VPS Inputs:</strong> Directly shows empty <strong>Type your VPS URL</strong> + <strong>API Key (X-App-Key)</strong> + <strong>Self-hosting Guide</strong> (no hidden Change URL button, no pre-filled URL).</li>
+        <li><strong>Quick Triggers &amp; Safety:</strong> Native Android <strong>Quick Settings Tile</strong>, long-press <strong>App Shortcuts</strong> (Dictate, Toggle Pill, Switch Keyboard), and automatic <strong>Password Field Guard</strong>.</li>
+        <li><strong>Reliability &amp; Latency:</strong> Live <strong>Test Connection</strong> button for VPS/Cloudflare/Groq showing round-trip latency and auth status, plus <strong>Auto-fallback if offline</strong> (Cloud → Local Whisper → Android STT).</li>
+        <li><strong>Rust Code / Terminal Mode &amp; Snippets:</strong> Auto-activates for Termux (<code>dash m</code> → <code>-m</code>, <code>double dash</code> → <code>--</code>, <code>snake case</code>, <code>camel case</code>, <code>kebab case</code>, no trailing period) and multi-line voice snippets with <code>{{date}}</code> / <code>{{time}}</code>.</li>
+        <li><strong>Per-App Styles, Flow Stats &amp; Backup:</strong> Assign styles per package name, view total words/time saved/fillers cut/avg Rust latency, filter &amp; export history (<code>.md</code>), and export/restore settings &amp; dictionary JSON (keys excluded).</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: 5ba4ace1d227325240324e06cb49ad9fc6a2c77cce3487ebd1e34763d4fd6cab</span>
+        <span id="sha">SHA-256: 81337bb8939c8e7e0fcceddd56332c01fc7714acdef3d30e05569115b51823e6</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v2.3.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v2.4.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("5ba4ace1d227325240324e06cb49ad9fc6a2c77cce3487ebd1e34763d4fd6cab").then(() => {
+      navigator.clipboard.writeText("81337bb8939c8e7e0fcceddd56332c01fc7714acdef3d30e05569115b51823e6").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

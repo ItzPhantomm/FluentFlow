@@ -2,4 +2,10 @@
 <resources>
     <string name="app_name">FluentFlow</string>
     <string name="accessibility_service_description">Detects focused text boxes so FluentFlow can automatically insert your polished dictation directly where you are typing.</string>
+    <string name="shortcut_dictate_short">Dictate</string>
+    <string name="shortcut_dictate_long">Start Dictation</string>
+    <string name="shortcut_pill_short">Toggle Pill</string>
+    <string name="shortcut_pill_long">Toggle Floating Pill</string>
+    <string name="shortcut_ime_short">Keyboard</string>
+    <string name="shortcut_ime_long">Switch Voice Keyboard</string>
 </resources>

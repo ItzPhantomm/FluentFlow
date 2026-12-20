@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 enum class InjectResult {
     INSERTED,
     PASTED,
+    PASSWORD_PROTECTED,
     COPIED_ONLY_TERMUX,
     COPIED_ONLY
 }
@@ -85,6 +86,12 @@ class FluentAccessibilityService : AccessibilityService() {
 
     fun injectText(text: String): InjectResult {
         if (text.isBlank()) return InjectResult.COPIED_ONLY
+
+        val root = rootInActiveWindow
+        val rawFocused = root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        if (rawFocused != null && rawFocused.isPassword) {
+            return InjectResult.PASSWORD_PROTECTED
+        }
 
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))

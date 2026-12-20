@@ -26,8 +26,11 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,10 +53,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fluentflow.app.audio.CloudWhisperController
+import com.fluentflow.app.audio.EndpointTestResult
+import com.fluentflow.app.audio.RemoteSttProvider
 import com.fluentflow.app.core.DictTerm
 import com.fluentflow.app.core.ModelEntry
 import com.fluentflow.app.data.AppPrefs
 import com.fluentflow.app.data.ClipItem
+import com.fluentflow.app.data.FlowStats
 import com.fluentflow.app.model.DownloadProgress
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -67,24 +74,36 @@ fun DictionaryScreen(
 ) {
     var spoken by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("all") }
+
+    val isSnippet: (DictTerm) -> Boolean = { t ->
+        t.replacement.contains("\n") || t.replacement.contains("{{date}}") || t.replacement.contains("{{time}}")
+    }
+    val visibleTerms = remember(terms, filter) {
+        when (filter) {
+            "snippets" -> terms.filter(isSnippet)
+            "terms" -> terms.filterNot(isSnippet)
+            else -> terms
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Text("Dictionary", style = MaterialTheme.typography.headlineSmall)
+        Text("Dictionary & Snippets", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Teach FluentFlow custom names, jargon, and product spellings.",
+            "Custom spellings and instant voice templates. Supports {{date}} and {{time}}.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = spoken,
             onValueChange = { spoken = it },
             label = { Text("When you say") },
-            placeholder = { Text("e.g. fluent flow") },
+            placeholder = { Text("e.g. fluent flow or insert sign off") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
@@ -93,9 +112,10 @@ fun DictionaryScreen(
         OutlinedTextField(
             value = replacement,
             onValueChange = { replacement = it },
-            label = { Text("Replace with") },
-            placeholder = { Text("e.g. FluentFlow") },
-            singleLine = true,
+            label = { Text("Replace with (multi-line supported)") },
+            placeholder = { Text("e.g. Best regards,\\n{{date}}") },
+            minLines = 1,
+            maxLines = 4,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         )
@@ -113,11 +133,25 @@ fun DictionaryScreen(
         ) {
             Icon(Icons.Rounded.Add, contentDescription = null)
             Spacer(Modifier.size(4.dp))
-            Text("Add term")
+            Text(if (replacement.contains("\n") || replacement.contains("{{")) "Add snippet" else "Add term")
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("all" to "All (${terms.size})", "terms" to "Terms", "snippets" to "Snippets").forEach { (id, label) ->
+                FilterChip(
+                    selected = filter == id,
+                    onClick = { filter = id },
+                    label = { Text(label) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(terms, key = { it.id }) { term ->
+            items(visibleTerms, key = { it.id }) { term ->
+                val snippet = isSnippet(term)
                 Card(
                     modifier = Modifier.animateItem(),
                     shape = RoundedCornerShape(16.dp),
@@ -131,7 +165,19 @@ fun DictionaryScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(term.replacement, style = MaterialTheme.typography.titleMedium)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(term.replacement, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+                                if (snippet) {
+                                    Text(
+                                        "SNIPPET",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
                             Text(
                                 "\"${term.spoken}\"",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -151,16 +197,24 @@ fun DictionaryScreen(
 @Composable
 fun HistoryScreen(
     clips: List<ClipItem>,
+    stats: FlowStats = FlowStats(),
     onCopy: (String) -> Unit,
     onPin: (String) -> Unit,
     onDelete: (String) -> Unit,
-    onReuse: (String) -> Unit
+    onReuse: (String) -> Unit,
+    onExportHistory: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("all") }
     val fmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
-    val filtered = remember(clips, query) {
+    val filtered = remember(clips, query, filter) {
         val q = query.trim().lowercase()
-        val list = if (q.isEmpty()) clips else clips.filter {
+        val byChip = when (filter) {
+            "all" -> clips
+            "pinned" -> clips.filter { it.pinned }
+            else -> clips.filter { it.styleId.equals(filter, ignoreCase = true) }
+        }
+        val list = if (q.isEmpty()) byChip else byChip.filter {
             it.polished.lowercase().contains(q) || it.raw.lowercase().contains(q)
         }
         list.sortedWith(compareByDescending<ClipItem> { it.pinned }.thenByDescending { it.createdAt })
@@ -171,7 +225,35 @@ fun HistoryScreen(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Text("History", style = MaterialTheme.typography.headlineSmall)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("History", style = MaterialTheme.typography.headlineSmall)
+            if (clips.isNotEmpty()) {
+                OutlinedButton(onClick = onExportHistory, shape = RoundedCornerShape(99.dp)) {
+                    Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("Export")
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                StatPill("Words", "${stats.totalWords}")
+                StatPill("Saved", "${stats.minutesSaved} min")
+                StatPill("Fillers cut", "${stats.totalFillersRemoved}")
+                StatPill("Avg Rust", "${stats.avgLatencyMicros} µs")
+            }
+        }
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(
             value = query,
@@ -181,7 +263,27 @@ fun HistoryScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp)
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                "all" to "All",
+                "pinned" to "Pinned",
+                "code" to "Code",
+                "email" to "Email",
+                "bullets" to "Bullets",
+                "concise" to "Concise"
+            ).forEach { (id, label) ->
+                FilterChip(
+                    selected = filter == id,
+                    onClick = { filter = id },
+                    label = { Text(label) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         if (filtered.isEmpty()) {
             Text(
                 "No saved dictations yet. Everything stays locally on your phone.",
@@ -261,12 +363,17 @@ fun SettingsScreen(
     onOpenOverlaySettings: () -> Unit,
     onToggleBubble: (Boolean) -> Unit,
     onCheckUpdates: () -> Unit,
-    onOpenOnboarding: () -> Unit
+    onOpenOnboarding: () -> Unit,
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var modelFilter by remember { mutableStateOf("all") }
-    var showVpsEditor by remember { mutableStateOf(false) }
     var showVpsGuide by remember { mutableStateOf(false) }
+    var testingEndpoint by remember { mutableStateOf(false) }
+    var endpointTestResult by remember { mutableStateOf<EndpointTestResult?>(null) }
+    var newRulePkg by remember { mutableStateOf("") }
+    var newRuleStyle by remember { mutableStateOf("concise") }
     val visibleModels = remember(models, modelFilter) {
         if (modelFilter == "all") models else models.filter { it.category == modelFilter }
     }
@@ -498,6 +605,21 @@ fun SettingsScreen(
                     ) {
                         Text("Self-hosting Guide")
                     }
+                    ConnectionTestRow(
+                        testing = testingEndpoint,
+                        result = endpointTestResult,
+                        onTest = {
+                            testingEndpoint = true
+                            CloudWhisperController.testEndpoint(
+                                RemoteSttProvider.VPS,
+                                prefs.vpsEndpointUrl,
+                                prefs.apiKey
+                            ) { res ->
+                                testingEndpoint = false
+                                endpointTestResult = res
+                            }
+                        }
+                    )
                 }
             }
             AnimatedVisibility(visible = prefs.speechEngine == "cloudflare") {
@@ -523,18 +645,53 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     )
+                    ConnectionTestRow(
+                        testing = testingEndpoint,
+                        result = endpointTestResult,
+                        onTest = {
+                            testingEndpoint = true
+                            CloudWhisperController.testEndpoint(
+                                RemoteSttProvider.CLOUDFLARE,
+                                prefs.cloudflareWorkerUrl,
+                                prefs.apiKey
+                            ) { res ->
+                                testingEndpoint = false
+                                endpointTestResult = res
+                            }
+                        }
+                    )
                 }
             }
             AnimatedVisibility(visible = prefs.speechEngine == "groq") {
-                OutlinedTextField(
-                    value = prefs.groqApiKey,
-                    onValueChange = { onPrefsChange(prefs.copy(groqApiKey = it)) },
-                    label = { Text("Groq API key (whisper-large-v3-turbo)") },
-                    placeholder = { Text("gsk_...") },
-                    singleLine = true,
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    shape = RoundedCornerShape(14.dp)
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = prefs.groqApiKey,
+                        onValueChange = { onPrefsChange(prefs.copy(groqApiKey = it)) },
+                        label = { Text("Groq API key (whisper-large-v3-turbo)") },
+                        placeholder = { Text("gsk_...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                    ConnectionTestRow(
+                        testing = testingEndpoint,
+                        result = endpointTestResult,
+                        onTest = {
+                            testingEndpoint = true
+                            CloudWhisperController.testEndpoint(
+                                RemoteSttProvider.GROQ,
+                                "",
+                                prefs.groqApiKey
+                            ) { res ->
+                                testingEndpoint = false
+                                endpointTestResult = res
+                            }
+                        }
+                    )
+                }
             }
             Spacer(Modifier.height(10.dp))
             Row(
@@ -851,6 +1008,127 @@ fun SettingsScreen(
         }
 
         item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Auto-fallback if offline", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Switches to local Whisper or Android STT when a cloud endpoint fails.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = prefs.autoFallbackEngine,
+                    onCheckedChange = { onPrefsChange(prefs.copy(autoFallbackEngine = it)) }
+                )
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Per-App Styles", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Automatically apply a writing style when dictating inside specific apps.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    prefs.perAppStyles.forEach { (pkg, styleId) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(pkg, style = MaterialTheme.typography.bodyMedium)
+                                Text(styleId, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            }
+                            IconButton(onClick = {
+                                onPrefsChange(prefs.copy(perAppStyles = prefs.perAppStyles - pkg))
+                            }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove rule")
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = newRulePkg,
+                        onValueChange = { newRulePkg = it },
+                        label = { Text("Package (e.g. com.slack)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("code", "concise", "email", "professional", "bullets", "clean").forEach { sid ->
+                            FilterChip(
+                                selected = newRuleStyle == sid,
+                                onClick = { newRuleStyle = sid },
+                                label = { Text(sid) }
+                            )
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            val clean = newRulePkg.trim()
+                            if (clean.isNotEmpty()) {
+                                onPrefsChange(prefs.copy(perAppStyles = prefs.perAppStyles + (clean to newRuleStyle)))
+                                newRulePkg = ""
+                            }
+                        },
+                        enabled = newRulePkg.isNotBlank(),
+                        shape = RoundedCornerShape(99.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text("Add app rule")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Backup & Restore", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Export or restore dictionary, snippets, per-app rules, and preferences. API keys are excluded by default.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(onClick = onExportBackup, shape = RoundedCornerShape(99.dp), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text("Export")
+                        }
+                        OutlinedButton(onClick = onImportBackup, shape = RoundedCornerShape(99.dp), modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(4.dp))
+                            Text("Restore")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -890,6 +1168,41 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StatPill(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ConnectionTestRow(
+    testing: Boolean,
+    result: EndpointTestResult?,
+    onTest: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedButton(
+            onClick = onTest,
+            enabled = !testing,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(99.dp)
+        ) {
+            Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(6.dp))
+            Text(if (testing) "Testing…" else "Test Connection")
+        }
+        if (result != null) {
+            Text(
+                if (result.ok) "✓ ${result.message}" else "✗ ${result.message}",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (result.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+            )
         }
     }
 }

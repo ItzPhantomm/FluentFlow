@@ -52,6 +52,7 @@ val WritingStyleCatalog = listOf(
     StyleMeta("concise", "Concise", "Tightens sentences without losing intent."),
     StyleMeta("bullets", "Bullets", "Breaks spoken ideas into scannable points."),
     StyleMeta("email", "Email", "Formats output with greeting and sign-off."),
+    StyleMeta("code", "Code", "CLI flags, snake/camel/kebab casing, no auto-period."),
     StyleMeta("verbatim", "Verbatim", "Keeps exact wording with light punctuation.")
 )
 

@@ -11,6 +11,7 @@ pub enum WritingStyle {
     Concise,
     Bullets,
     Email,
+    Code,
     Verbatim,
 }
 
@@ -22,6 +23,7 @@ impl WritingStyle {
             "concise" => Self::Concise,
             "bullets" => Self::Bullets,
             "email" => Self::Email,
+            "code" | "terminal" => Self::Code,
             "verbatim" => Self::Verbatim,
             _ => Self::Clean,
         }
@@ -35,6 +37,7 @@ impl WritingStyle {
             Self::Concise => "concise",
             Self::Bullets => "bullets",
             Self::Email => "email",
+            Self::Code => "code",
             Self::Verbatim => "verbatim",
         }
     }
@@ -111,6 +114,9 @@ pub fn suggest_style_for_context(package_name: &str, text: &str) -> WritingStyle
     let pkg = package_name.to_lowercase();
     let lower = text.to_lowercase();
 
+    if pkg.contains("termux") || pkg.contains("vscode") || pkg.contains("acode") || pkg.contains("neovim") {
+        return WritingStyle::Code;
+    }
     if has_list_cues(&lower) {
         return WritingStyle::Bullets;
     }
@@ -194,6 +200,28 @@ pub fn process_transcript_with_context(
 
     let word_count_raw = trimmed.split_whitespace().count();
 
+    if resolved_style == WritingStyle::Code {
+        let (after_corrections, self_corrections) = resolve_self_corrections(trimmed);
+        let (after_fillers, fillers_removed) = strip_fillers(&after_corrections, filler_level);
+        let (after_dict, dictionary_hits) = dictionary.apply(&after_fillers);
+        let (polished_text, commands_applied) = apply_code_commands(&after_dict);
+        let word_count_polished = polished_text.split_whitespace().count();
+        return CleanupResult {
+            raw_text: trimmed.to_string(),
+            polished_text,
+            style: resolved_style.as_id().to_string(),
+            detected_context: context_label,
+            fillers_removed,
+            stutters_removed: 0,
+            self_corrections,
+            commands_applied,
+            dictionary_hits,
+            latency_us: start.elapsed().as_micros() as u64,
+            word_count_raw,
+            word_count_polished,
+        };
+    }
+
     if resolved_style == WritingStyle::Verbatim {
         let (cmd_text, commands_applied) = apply_spoken_commands(trimmed);
         let (dict_text, dictionary_hits) = dictionary.apply(&cmd_text);
@@ -255,7 +283,9 @@ pub fn process_transcript_with_context(
 
 fn detect_context_label(pkg: &str, style: WritingStyle) -> String {
     let p = pkg.to_lowercase();
-    if p.contains("gm") || p.contains("mail") || p.contains("outlook") {
+    if p.contains("termux") || p.contains("vscode") || p.contains("acode") {
+        "Terminal".into()
+    } else if p.contains("gm") || p.contains("mail") || p.contains("outlook") {
         "Email".into()
     } else if p.contains("whatsapp") || p.contains("telegram") || p.contains("discord") || p.contains("messaging") {
         "Chat".into()
@@ -266,6 +296,155 @@ fn detect_context_label(pkg: &str, style: WritingStyle) -> String {
     } else {
         style.as_id().to_string()
     }
+}
+
+fn apply_code_commands(input: &str) -> (String, usize) {
+    let mut out = input.trim().to_string();
+    let mut count = 0usize;
+
+    let symbol_rules = [
+        ("append redirect", ">>"),
+        ("double dash", "--"),
+        ("and and", "&&"),
+        ("or or", "||"),
+        ("new line", "\n"),
+        ("dash", "-"),
+        ("pipe", "|"),
+        ("redirect", ">"),
+    ];
+
+    for (phrase, repl) in symbol_rules {
+        let pattern = format!(" {phrase} ");
+        let lower = out.to_lowercase();
+        if lower.contains(&pattern) {
+            let mut next = String::with_capacity(out.len());
+            let mut rest = out.as_str();
+            loop {
+                let rl = rest.to_lowercase();
+                if let Some(pos) = rl.find(&pattern) {
+                    next.push_str(&rest[..pos]);
+                    match repl {
+                        "--" | "-" => {
+                            next.push(' ');
+                            next.push_str(repl);
+                        }
+                        "\n" => next.push('\n'),
+                        _ => {
+                            next.push(' ');
+                            next.push_str(repl);
+                            next.push(' ');
+                        }
+                    }
+                    rest = &rest[pos + pattern.len()..];
+                    count += 1;
+                } else {
+                    next.push_str(rest);
+                    break;
+                }
+            }
+            out = next;
+        }
+    }
+
+    // Transform inline casing commands: "snake case foo bar", "camel case foo bar", "kebab case foo bar"
+    let (cased, case_hits) = apply_identifier_casing(&out);
+    out = cased;
+    count += case_hits;
+
+    let cleaned = out
+        .split('\n')
+        .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    (cleaned, count)
+}
+
+fn apply_identifier_casing(input: &str) -> (String, usize) {
+    let mut total_hits = 0usize;
+    let lines: Vec<String> = input
+        .split('\n')
+        .map(|line| {
+            let (out, hits) = apply_identifier_casing_line(line);
+            total_hits += hits;
+            out
+        })
+        .collect();
+    (lines.join("\n"), total_hits)
+}
+
+fn apply_identifier_casing_line(input: &str) -> (String, usize) {
+    let words: Vec<&str> = input.split_whitespace().collect();
+    if words.len() < 3 {
+        return (input.to_string(), 0);
+    }
+    let mut out: Vec<String> = Vec::with_capacity(words.len());
+    let mut i = 0usize;
+    let mut hits = 0usize;
+
+    while i < words.len() {
+        let w = clean_token_lower(words[i]);
+        let next = words.get(i + 1).map(|s| clean_token_lower(s)).unwrap_or_default();
+        let mode = if next == "case" {
+            match w.as_str() {
+                "snake" => Some("snake"),
+                "camel" => Some("camel"),
+                "kebab" => Some("kebab"),
+                _ => None,
+            }
+        } else {
+            None
+        };
+
+        if let Some(m) = mode {
+            let start = i + 2;
+            let mut end = start;
+            while end < words.len() && end - start < 4 {
+                let tw = clean_token_lower(words[end]);
+                if tw.is_empty()
+                    || matches!(tw.as_str(), "--" | "-" | "|" | ">" | ">>" | "&&" | "||" | "in" | "to" | "on" | "for")
+                    || words[end].starts_with('-')
+                {
+                    break;
+                }
+                end += 1;
+            }
+            if end > start {
+                let segs: Vec<String> = words[start..end]
+                    .iter()
+                    .map(|s| clean_token_lower(s))
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                let formatted = match m {
+                    "snake" => segs.join("_"),
+                    "kebab" => segs.join("-"),
+                    _ => segs
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, s)| {
+                            if idx == 0 {
+                                s.clone()
+                            } else {
+                                let mut ch = s.chars();
+                                match ch.next() {
+                                    Some(c) => c.to_uppercase().collect::<String>() + ch.as_str(),
+                                    None => String::new(),
+                                }
+                            }
+                        })
+                        .collect::<String>(),
+                };
+                out.push(formatted);
+                i = end;
+                hits += 1;
+                continue;
+            }
+        }
+
+        out.push(words[i].to_string());
+        i += 1;
+    }
+
+    (out.join(" "), hits)
 }
 
 fn clean_token_lower(tok: &str) -> String {
@@ -588,7 +767,7 @@ fn apply_style(clean: &str, style: WritingStyle) -> String {
     }
 
     match style {
-        WritingStyle::Auto | WritingStyle::Clean | WritingStyle::Verbatim => clean.to_string(),
+        WritingStyle::Auto | WritingStyle::Clean | WritingStyle::Code | WritingStyle::Verbatim => clean.to_string(),
         WritingStyle::Professional => {
             let replacements = [
                 ("gonna", "going to"),
