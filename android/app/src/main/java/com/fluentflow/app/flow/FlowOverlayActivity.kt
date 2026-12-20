@@ -115,7 +115,14 @@ class FlowOverlayActivity : ComponentActivity() {
                     thinking = false
                     result.onSuccess { resp ->
                         if (resp.reply.isNotBlank()) {
-                            messages = messages + FlowMessage(UUID.randomUUID().toString(), "assistant", resp.reply, badge = resp.providerUsed)
+                            messages = messages + FlowMessage(
+                                id = UUID.randomUUID().toString(),
+                                role = "assistant",
+                                text = resp.reply,
+                                badge = resp.providerUsed,
+                                reasoning = resp.reasoning,
+                                thinkingMs = resp.thinkingMs
+                            )
                             if (flowPrefs.ttsEnabled && resp.actions.isEmpty()) speaker.speak(resp.reply)
                         }
                         if (resp.actions.isNotEmpty()) executeActions(resp.actions)

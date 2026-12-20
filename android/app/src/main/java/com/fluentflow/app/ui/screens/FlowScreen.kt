@@ -88,8 +88,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -560,20 +566,53 @@ private fun FlowMessageBubble(
             }
         }
         else -> {
+            var showThought by remember(msg.id) { mutableStateOf(false) }
             Card(
                 shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.widthIn(max = 310.dp)
+                modifier = Modifier.widthIn(max = 320.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (msg.badge.isNotBlank()) {
-                        Text(
-                            msg.badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (msg.badge.isNotBlank()) {
+                            Text(
+                                msg.badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (msg.reasoning.isNotBlank() || msg.thinkingMs > 0L) {
+                            val sec = if (msg.thinkingMs >= 1000L) String.format("%.1fs", msg.thinkingMs / 1000f) else "${msg.thinkingMs}ms"
+                            Text(
+                                text = (if (showThought) "▾ " else "▸ ") + (if (msg.reasoning.isNotBlank()) "Thought process · $sec" else "Thought · $sec"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(99.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                    .clickable(enabled = msg.reasoning.isNotBlank()) { showThought = !showThought }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
-                    Text(msg.text, style = MaterialTheme.typography.bodyLarge)
+                    AnimatedVisibility(visible = showThought && msg.reasoning.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = msg.reasoning,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                    FlowMarkdownText(msg.text)
                 }
             }
         }
@@ -705,6 +744,27 @@ private fun FlowSettingsSheet(
             }
             IconButton(onClick = onClose) {
                 Icon(Icons.Rounded.Close, contentDescription = "Close")
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Model Reasoning Effort", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Higher effort produces deeper thought traces (expandable above replies).",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("off" to "Off", "low" to "Low", "medium" to "Medium", "high" to "High").forEach { (id, label) ->
+                    FilterChip(
+                        selected = flowPrefs.reasoningEffort == id,
+                        onClick = { onChange(flowPrefs.copy(reasoningEffort = id)) },
+                        label = { Text(label) }
+                    )
+                }
             }
         }
 
@@ -1267,6 +1327,124 @@ private fun FlowBootIntro(onFinished: () -> Unit) {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.graphicsLayer { this.alpha = textAlpha.value }
             )
+        }
+    }
+}
+
+/**
+ * Lightweight zero-dependency Markdown renderer for Flow replies.
+ * Renders headings, bullet/numbered lists, fenced code blocks, inline `code`, **bold**, and *italic*.
+ */
+@Composable
+private fun FlowMarkdownText(markdown: String) {
+    val codeBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+    val codeFg = MaterialTheme.colorScheme.primary
+    val blockBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val bodyStyle = MaterialTheme.typography.bodyLarge
+    val blocks = remember(markdown) { parseFlowBlocks(markdown) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        blocks.forEach { block ->
+            if (block.isCode) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = blockBg,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = block.text,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(10.dp)
+                    )
+                }
+            } else {
+                block.text.lines().forEach { rawLine ->
+                    val line = rawLine.trimEnd()
+                    when {
+                        line.startsWith("### ") -> Text(
+                            buildInlineMarkdown(line.removePrefix("### "), codeBg, codeFg),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        line.startsWith("## ") -> Text(
+                            buildInlineMarkdown(line.removePrefix("## "), codeBg, codeFg),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        line.startsWith("# ") -> Text(
+                            buildInlineMarkdown(line.removePrefix("# "), codeBg, codeFg),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        line.startsWith("- ") || line.startsWith("* ") -> Text(
+                            buildInlineMarkdown("• " + line.drop(2), codeBg, codeFg),
+                            style = bodyStyle
+                        )
+                        line.isNotBlank() -> Text(
+                            buildInlineMarkdown(line, codeBg, codeFg),
+                            style = bodyStyle
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class MdBlock(val text: String, val isCode: Boolean)
+
+private fun parseFlowBlocks(src: String): List<MdBlock> {
+    val out = mutableListOf<MdBlock>()
+    val lines = src.lines()
+    var inCode = false
+    val buf = StringBuilder()
+    fun flush(isCode: Boolean) {
+        val s = buf.toString().trimEnd()
+        if (s.isNotEmpty()) out.add(MdBlock(s, isCode))
+        buf.clear()
+    }
+    for (line in lines) {
+        if (line.trim().startsWith("```")) {
+            flush(inCode)
+            inCode = !inCode
+        } else {
+            if (buf.isNotEmpty()) buf.append('\n')
+            buf.append(line)
+        }
+    }
+    flush(inCode)
+    return out
+}
+
+private fun buildInlineMarkdown(text: String, codeBg: Color, codeFg: Color) = buildAnnotatedString {
+    var i = 0
+    while (i < text.length) {
+        when {
+            text.startsWith("**", i) -> {
+                val end = text.indexOf("**", i + 2)
+                if (end > i + 2) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text.substring(i + 2, end)) }
+                    i = end + 2
+                } else { append("**"); i += 2 }
+            }
+            text[i] == '`' -> {
+                val end = text.indexOf('`', i + 1)
+                if (end > i + 1) {
+                    withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg, color = codeFg)) {
+                        append(" ${text.substring(i + 1, end)} ")
+                    }
+                    i = end + 1
+                } else { append('`'); i++ }
+            }
+            text[i] == '*' -> {
+                val end = text.indexOf('*', i + 1)
+                if (end > i + 1) {
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(text.substring(i + 1, end)) }
+                    i = end + 1
+                } else { append('*'); i++ }
+            }
+            else -> { append(text[i]); i++ }
         }
     }
 }

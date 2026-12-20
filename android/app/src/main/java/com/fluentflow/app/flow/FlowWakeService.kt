@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
@@ -38,11 +39,11 @@ import com.fluentflow.app.core.NativeBridge
 import com.fluentflow.app.data.AppRepository
 import com.fluentflow.app.model.ModelInstaller
 import kotlin.concurrent.thread
-import kotlin.math.sin
 
 /**
- * System-wide "Hey Flow" wake-word service with a refined, Pixel-Gemini-inspired
- * floating bottom assistant sheet drawn directly via WindowManager.TYPE_APPLICATION_OVERLAY.
+ * System-wide "Hey Flow" wake-word service with a crisp, real Google Assistant-inspired
+ * bottom command deck: pure obsidian surface, sweeping 3dp Cobalt/Cyan edge light beam,
+ * sharp 4-point Flow spark mark, high-contrast prompt text, and vector glyph controls.
  */
 class FlowWakeService : Service() {
 
@@ -56,8 +57,8 @@ class FlowWakeService : Service() {
     private lateinit var wm: WindowManager
     private var overlayView: View? = null
     private var statusLabel: TextView? = null
-    private var titleLabel: TextView? = null
-    private var waveBar: FlowAuroraWave? = null
+    private var bodyLabel: TextView? = null
+    private var lightBeam: AssistantEdgeBeam? = null
     private var awaitingCommand = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -101,8 +102,8 @@ class FlowWakeService : Service() {
                 override fun onBeginningOfSpeech() = Unit
                 override fun onRmsChanged(rmsdB: Float) {
                     if (awaitingCommand) {
-                        val norm = ((rmsdB + 2f) / 10f).coerceIn(0.2f, 1f)
-                        waveBar?.setEnergy(norm)
+                        val norm = ((rmsdB + 2f) / 10f).coerceIn(0.25f, 1f)
+                        lightBeam?.setBoost(norm)
                     }
                 }
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -110,9 +111,9 @@ class FlowWakeService : Service() {
                 override fun onError(error: Int) {
                     if (awaitingCommand) {
                         awaitingCommand = false
-                        waveBar?.setMode(WaveMode.IDLE)
-                        updatePopup("FLOW", "Didn't catch that. Tap mic or say your wake word.")
-                        handler.postDelayed({ dismissAssistantPopup() }, 2_000L)
+                        lightBeam?.setMode(BeamMode.IDLE)
+                        updatePopup("FLOW", "Didn't catch that.")
+                        handler.postDelayed({ dismissAssistantPopup() }, 1_800L)
                     }
                     scheduleListen(850L)
                 }
@@ -170,8 +171,8 @@ class FlowWakeService : Service() {
             if (tail.isEmpty() && isFinal) {
                 runCatching { recognizer?.cancel() }
                 awaitingCommand = true
-                showAssistantPopup("LISTENING", "How can I help?")
-                waveBar?.setMode(WaveMode.LISTENING)
+                showAssistantPopup("LISTENING", "Hi, how can I help?")
+                lightBeam?.setMode(BeamMode.LISTENING)
                 scheduleListen(200L)
                 return true
             }
@@ -182,15 +183,15 @@ class FlowWakeService : Service() {
     private fun runAssistantCommand(command: String) {
         val fp = repo.loadFlowPrefs()
         val ap = repo.loadPrefs()
-        waveBar?.setMode(WaveMode.THINKING)
-        updatePopup("THINKING", command)
+        lightBeam?.setMode(BeamMode.THINKING)
+        updatePopup("WORKING", command)
 
         val instant = NativeBridge.parseIntent(command)
         if (instant.matched && instant.actions.isNotEmpty()) {
             val first = instant.actions.first()
             if (first.requiresConfirm && fp.confirmSensitive) {
-                waveBar?.setMode(WaveMode.IDLE)
-                updatePopup("CONFIRM IN FLOW", first.speak)
+                lightBeam?.setMode(BeamMode.IDLE)
+                updatePopup("CONFIRM", first.speak)
                 handler.postDelayed({ dismissAssistantPopup() }, 3_500L)
                 return
             }
@@ -203,7 +204,7 @@ class FlowWakeService : Service() {
                 lastDetail = r.detail
                 lastSpeak = r.speak
             }
-            waveBar?.setMode(WaveMode.IDLE)
+            lightBeam?.setMode(BeamMode.IDLE)
             updatePopup(lastTitle, lastDetail)
             if (fp.ttsEnabled && lastSpeak.isNotBlank()) speaker.speak(lastSpeak)
             handler.postDelayed({ dismissAssistantPopup() }, 2_800L)
@@ -213,84 +214,91 @@ class FlowWakeService : Service() {
         thread(name = "flow-wake-ai", start = true) {
             val res = brain.ask(command, fp, ap, NativeBridge.models(), repo.loadFlowMemory())
             handler.post {
-                waveBar?.setMode(WaveMode.IDLE)
+                lightBeam?.setMode(BeamMode.IDLE)
                 res.onSuccess { resp ->
-                    updatePopup(resp.providerUsed.uppercase(), resp.reply.take(220))
+                    val tag = if (resp.thinkingMs > 0) "${resp.providerUsed} · ${resp.thinkingMs}ms" else resp.providerUsed
+                    updatePopup(tag.uppercase(), resp.reply.take(220))
                     if (fp.ttsEnabled && resp.reply.isNotBlank()) speaker.speak(resp.reply)
                     resp.actions.filterNot { it.requiresConfirm && fp.confirmSensitive }.forEach {
                         executor.execute(it)
                     }
                     handler.postDelayed({ dismissAssistantPopup() }, 5_000L)
                 }.onFailure { err ->
-                    updatePopup("FLOW · ERROR", err.message?.take(160) ?: "AI request failed.")
+                    updatePopup("ERROR", err.message?.take(160) ?: "AI request failed.")
                     handler.postDelayed({ dismissAssistantPopup() }, 4_500L)
                 }
             }
         }
     }
 
-    private fun showAssistantPopup(title: String, subtitle: String) {
+    private fun showAssistantPopup(status: String, body: String) {
         if (!Settings.canDrawOverlays(this)) return
         if (overlayView != null) {
-            updatePopup(title, subtitle)
+            updatePopup(status, body)
             return
         }
 
-        val card = LinearLayout(this).apply {
+        val deck = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(10), dp(18), dp(12))
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(28).toFloat()
-                setColor(Color.parseColor("#F20A0F1D"))
-                setStroke(dp(1f), Color.parseColor("#4438BDF8"))
+                cornerRadii = floatArrayOf(
+                    dp(24).toFloat(), dp(24).toFloat(),
+                    dp(24).toFloat(), dp(24).toFloat(),
+                    0f, 0f, 0f, 0f
+                )
+                setColor(Color.parseColor("#FF050811"))
             }
-            elevation = dp(16).toFloat()
+            elevation = dp(20).toFloat()
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         }
 
-        // Top handle pill
-        val handle = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(12)
-            }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(2).toFloat()
-                setColor(Color.parseColor("#3D94A3B8"))
-            }
+        // Real Google Assistant-style sweeping light beam anchored flush at top edge
+        val beam = AssistantEdgeBeam(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(3))
         }
-        card.addView(handle)
+        deck.addView(beam)
 
-        // Header row: status micro-label + sleek action pills
-        val header = LinearLayout(this).apply {
+        // Tight horizontal command row
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(16), dp(14), dp(18))
+        }
+
+        // Crisp 4-point Flow Spark mark
+        val spark = FlowSparkMark(this).apply {
+            val s = dp(30)
+            layoutParams = LinearLayout.LayoutParams(s, s).apply { marginEnd = dp(14) }
+        }
+        row.addView(spark)
+
+        val textCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val sLabel = TextView(this).apply {
+            text = status.uppercase()
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 10.5f
+            letterSpacing = 0.14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        val bLabel = TextView(this).apply {
+            text = body
+            setTextColor(Color.WHITE)
+            textSize = 16.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setLineSpacing(dp(2).toFloat(), 1.0f)
+            maxLines = 4
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            )
+            ).apply { topMargin = dp(2) }
         }
-
-        val tView = TextView(this).apply {
-            text = title.uppercase()
-            setTextColor(Color.parseColor("#38BDF8"))
-            textSize = 11f
-            letterSpacing = 0.12f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        header.addView(tView)
-
-        val micPill = iconPill(GlyphKind.MIC) {
-            runCatching { recognizer?.cancel() }
-            awaitingCommand = true
-            waveBar?.setMode(WaveMode.LISTENING)
-            updatePopup("LISTENING", "Speak your command…")
-            scheduleListen(180L)
-        }
-        val expandPill = iconPill(GlyphKind.EXPAND) {
+        textCol.addView(sLabel)
+        textCol.addView(bLabel)
+        textCol.setOnClickListener {
             dismissAssistantPopup()
             runCatching {
                 startActivity(
@@ -300,51 +308,24 @@ class FlowWakeService : Service() {
                 )
             }
         }
-        val closePill = iconPill(GlyphKind.CLOSE) {
+        row.addView(textCol)
+
+        row.addView(iconPill(GlyphKind.MIC) {
+            runCatching { recognizer?.cancel() }
+            awaitingCommand = true
+            lightBeam?.setMode(BeamMode.LISTENING)
+            updatePopup("LISTENING", "Speak your command…")
+            scheduleListen(180L)
+        })
+        row.addView(iconPill(GlyphKind.CLOSE) {
             awaitingCommand = false
             dismissAssistantPopup()
-        }
+        })
 
-        header.addView(micPill)
-        header.addView(expandPill)
-        header.addView(closePill)
-        card.addView(header)
+        deck.addView(row)
 
-        // Main clean response/prompt text
-        val sView = TextView(this).apply {
-            text = subtitle
-            setTextColor(Color.parseColor("#F1F5F9"))
-            textSize = 16f
-            setLineSpacing(dp(2).toFloat(), 1.0f)
-            maxLines = 4
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(12)
-            }
-        }
-        card.addView(sView)
-
-        // Smooth 60 FPS luminous aurora waveform bar
-        val wave = FlowAuroraWave(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(18)
-            )
-        }
-        card.addView(wave)
-
-        val wrapper = FrameLayout(this).apply {
-            setPadding(dp(12), dp(4), dp(12), dp(20))
-            addView(
-                card,
-                FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.WRAP_CONTENT
-                )
-            )
+        val container = FrameLayout(this).apply {
+            addView(deck, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         }
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -358,31 +339,31 @@ class FlowWakeService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
 
-        wrapper.translationY = dp(90).toFloat()
-        wrapper.alpha = 0f
-        wm.addView(wrapper, lp)
-        wrapper.animate()
+        container.translationY = dp(96).toFloat()
+        container.alpha = 0f
+        wm.addView(container, lp)
+        container.animate()
             .translationY(0f)
             .alpha(1f)
-            .setDuration(280)
+            .setDuration(220)
             .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
             .start()
 
-        overlayView = wrapper
-        titleLabel = tView
-        statusLabel = sView
-        waveBar = wave
-        wave.setMode(WaveMode.LISTENING)
+        overlayView = container
+        statusLabel = sLabel
+        bodyLabel = bLabel
+        lightBeam = beam
+        beam.setMode(BeamMode.LISTENING)
     }
 
     private fun iconPill(kind: GlyphKind, onClick: () -> Unit): View =
         GlyphButton(this, kind).apply {
-            val s = dp(32)
-            layoutParams = LinearLayout.LayoutParams(s, s).apply { marginStart = dp(6) }
+            val s = dp(34)
+            layoutParams = LinearLayout.LayoutParams(s, s).apply { marginStart = dp(8) }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#1AFFFFFF"))
-                setStroke(dp(1f), Color.parseColor("#24FFFFFF"))
+                setColor(Color.parseColor("#14FFFFFF"))
+                setStroke(dp(1f), Color.parseColor("#29FFFFFF"))
             }
             setOnClickListener {
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -390,43 +371,112 @@ class FlowWakeService : Service() {
             }
         }
 
-    private fun updatePopup(title: String, subtitle: String) {
+    private fun updatePopup(status: String, body: String) {
         if (overlayView == null) {
-            showAssistantPopup(title, subtitle)
+            showAssistantPopup(status, body)
             return
         }
-        titleLabel?.text = title.uppercase()
-        statusLabel?.text = subtitle
+        statusLabel?.text = status.uppercase()
+        bodyLabel?.text = body
     }
 
     private fun dismissAssistantPopup() {
         val v = overlayView ?: return
-        waveBar?.stop()
+        lightBeam?.stop()
         overlayView = null
-        titleLabel = null
         statusLabel = null
-        waveBar = null
+        bodyLabel = null
+        lightBeam = null
         v.animate()
-            .translationY(dp(72).toFloat())
+            .translationY(dp(80).toFloat())
             .alpha(0f)
-            .setDuration(200)
+            .setDuration(170)
             .setInterpolator(PathInterpolator(0.4f, 0f, 1f, 1f))
             .withEndAction { runCatching { wm.removeView(v) } }
             .start()
     }
 
-    private enum class WaveMode { IDLE, LISTENING, THINKING }
-    private enum class GlyphKind { MIC, EXPAND, CLOSE }
+    private enum class BeamMode { IDLE, LISTENING, THINKING }
+    private enum class GlyphKind { MIC, CLOSE }
+
+    private class AssistantEdgeBeam(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var offset = 0f
+        private var mode = BeamMode.IDLE
+        private var boost = 0.6f
+        private var running = true
+        private val ticker = object : Runnable {
+            override fun run() {
+                if (!running) return
+                offset += when (mode) {
+                    BeamMode.THINKING -> 26f
+                    BeamMode.LISTENING -> 14f * boost
+                    BeamMode.IDLE -> 4f
+                }
+                invalidate()
+                postDelayed(this, 16L)
+            }
+        }
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); running = true; removeCallbacks(ticker); post(ticker) }
+        override fun onDetachedFromWindow() { stop(); super.onDetachedFromWindow() }
+        fun setMode(m: BeamMode) { mode = m }
+        fun setBoost(b: Float) { boost = b }
+        fun stop() { running = false; removeCallbacks(ticker) }
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f) return
+            val shift = offset % w
+            paint.shader = LinearGradient(
+                shift - w, 0f, shift + w, 0f,
+                intArrayOf(
+                    Color.parseColor("#1B6EF3"),
+                    Color.parseColor("#00B4D8"),
+                    Color.parseColor("#67E8F9"),
+                    Color.parseColor("#1B6EF3"),
+                    Color.parseColor("#00B4D8")
+                ),
+                null,
+                Shader.TileMode.REPEAT
+            )
+            canvas.drawRect(0f, 0f, w, h, paint)
+        }
+    }
+
+    private class FlowSparkMark(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val path = Path()
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val cx = w / 2f
+            val cy = h / 2f
+            val r = minOf(w, h) * 0.46f
+            val k = r * 0.24f
+            path.reset()
+            path.moveTo(cx, cy - r)
+            path.quadTo(cx + k, cy - k, cx + r, cy)
+            path.quadTo(cx + k, cy + k, cx, cy + r)
+            path.quadTo(cx - k, cy + k, cx - r, cy)
+            path.quadTo(cx - k, cy - k, cx, cy - r)
+            path.close()
+            paint.shader = LinearGradient(
+                0f, 0f, w, h,
+                intArrayOf(Color.parseColor("#1B6EF3"), Color.parseColor("#00B4D8"), Color.parseColor("#67E8F9")),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(path, paint)
+        }
+    }
 
     private class GlyphButton(context: Context, private val kind: GlyphKind) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#CBD5E1")
-            strokeWidth = context.resources.displayMetrics.density * 1.7f
+            color = Color.WHITE
+            strokeWidth = context.resources.displayMetrics.density * 1.8f
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
-
         override fun onDraw(canvas: Canvas) {
             val cx = width / 2f
             val cy = height / 2f
@@ -435,11 +485,6 @@ class FlowWakeService : Service() {
                 GlyphKind.CLOSE -> {
                     canvas.drawLine(cx - u, cy - u, cx + u, cy + u, paint)
                     canvas.drawLine(cx + u, cy - u, cx - u, cy + u, paint)
-                }
-                GlyphKind.EXPAND -> {
-                    canvas.drawLine(cx - u, cy + u, cx + u, cy - u, paint)
-                    canvas.drawLine(cx, cy - u, cx + u, cy - u, paint)
-                    canvas.drawLine(cx + u, cy - u, cx + u, cy, paint)
                 }
                 GlyphKind.MIC -> {
                     val r = RectF(cx - u * 0.55f, cy - u * 1.05f, cx + u * 0.55f, cy + u * 0.15f)
@@ -450,98 +495,6 @@ class FlowWakeService : Service() {
                     )
                     canvas.drawLine(cx, cy + u * 0.7f, cx, cy + u * 1.15f, paint)
                 }
-            }
-        }
-    }
-
-    private class FlowAuroraWave(context: Context) : View(context) {
-        private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private val rect = RectF()
-        private var phase = 0.0
-        private var energy = 0.35f
-        private var targetEnergy = 0.35f
-        private var mode = WaveMode.IDLE
-        private var running = true
-
-        private val ticker = object : Runnable {
-            override fun run() {
-                if (!running) return
-                val speed = when (mode) {
-                    WaveMode.THINKING -> 0.42
-                    WaveMode.LISTENING -> 0.28
-                    WaveMode.IDLE -> 0.10
-                }
-                phase += speed
-                energy += (targetEnergy - energy) * 0.22f
-                invalidate()
-                postDelayed(this, 16L)
-            }
-        }
-
-        override fun onAttachedToWindow() {
-            super.onAttachedToWindow()
-            running = true
-            removeCallbacks(ticker)
-            post(ticker)
-        }
-
-        override fun onDetachedFromWindow() {
-            stop()
-            super.onDetachedFromWindow()
-        }
-
-        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            super.onSizeChanged(w, h, oldw, oldh)
-            if (w > 0) {
-                barPaint.shader = LinearGradient(
-                    0f, 0f, w.toFloat(), 0f,
-                    intArrayOf(
-                        Color.parseColor("#1B6EF3"),
-                        Color.parseColor("#00B4D8"),
-                        Color.parseColor("#38BDF8"),
-                        Color.parseColor("#00B4D8"),
-                        Color.parseColor("#1B6EF3")
-                    ),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            }
-        }
-
-        fun setMode(m: WaveMode) {
-            mode = m
-            targetEnergy = when (m) {
-                WaveMode.THINKING -> 0.72f
-                WaveMode.LISTENING -> 0.52f
-                WaveMode.IDLE -> 0.22f
-            }
-        }
-
-        fun setEnergy(e: Float) {
-            targetEnergy = e.coerceIn(0.22f, 1f)
-        }
-
-        fun stop() {
-            running = false
-            removeCallbacks(ticker)
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val count = 19
-            val w = width.toFloat()
-            val h = height.toFloat()
-            if (w <= 0f || h <= 0f) return
-            val step = w / count
-            val barW = (step * 0.42f).coerceAtLeast(3f)
-            val cy = h / 2f
-            for (i in 0 until count) {
-                val norm = (i.toFloat() / (count - 1)) * 2f - 1f
-                val env = (1f - norm * norm * 0.75f).coerceIn(0.2f, 1f)
-                val wave = (sin(phase + i * 0.52).toFloat() * 0.4f + 0.6f)
-                val barH = (h * energy * env * wave).coerceIn(barW * 0.8f, h * 0.92f)
-                val cx = i * step + step / 2f
-                rect.set(cx - barW / 2f, cy - barH / 2f, cx + barW / 2f, cy + barH / 2f)
-                canvas.drawRoundRect(rect, barW / 2f, barW / 2f, barPaint)
             }
         }
     }

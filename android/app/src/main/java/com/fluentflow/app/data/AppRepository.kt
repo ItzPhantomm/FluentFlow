@@ -313,7 +313,8 @@ class AppRepository(context: Context) {
         wakeWordEnabled = store.getBoolean("flow_wake_enabled", false),
         wakeKeyword = store.getString("flow_wake_keyword", "Hey Flow") ?: "Hey Flow",
         voiceMatchStrictness = store.getString("flow_voice_strictness", "balanced") ?: "balanced",
-        voiceprintCount = loadVoiceprints().size
+        voiceprintCount = loadVoiceprints().size,
+        reasoningEffort = store.getString("flow_reasoning_effort", "medium") ?: "medium"
     )
 
     fun saveFlowPrefs(p: FlowPrefs) {
@@ -333,6 +334,7 @@ class AppRepository(context: Context) {
             .putBoolean("flow_wake_enabled", p.wakeWordEnabled)
             .putString("flow_wake_keyword", p.wakeKeyword)
             .putString("flow_voice_strictness", p.voiceMatchStrictness)
+            .putString("flow_reasoning_effort", p.reasoningEffort)
             .apply()
     }
 

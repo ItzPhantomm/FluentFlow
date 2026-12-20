@@ -692,7 +692,9 @@ private fun FluentFlowRoot(
                         id = UUID.randomUUID().toString(),
                         role = "assistant",
                         text = resp.reply,
-                        badge = resp.providerUsed
+                        badge = resp.providerUsed,
+                        reasoning = resp.reasoning,
+                        thinkingMs = resp.thinkingMs
                     )
                     if (flowLiveVoice && resp.actions.isEmpty()) {
                         flowSpeaker.speak(resp.reply) {

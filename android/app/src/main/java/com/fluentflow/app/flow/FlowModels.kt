@@ -34,7 +34,8 @@ data class FlowPrefs(
     val wakeWordEnabled: Boolean = false,
     val wakeKeyword: String = "Hey Flow",
     val voiceMatchStrictness: String = "balanced", // strict | balanced | relaxed
-    val voiceprintCount: Int = 0
+    val voiceprintCount: Int = 0,
+    val reasoningEffort: String = "medium" // off | low | medium | high
 )
 
 data class FlowMessage(
@@ -44,7 +45,9 @@ data class FlowMessage(
     val badge: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val pendingAction: FlowAction? = null,
-    val actionOk: Boolean? = null
+    val actionOk: Boolean? = null,
+    val reasoning: String = "",
+    val thinkingMs: Long = 0L
 )
 
 data class FlowExecutionResult(
@@ -57,5 +60,7 @@ data class FlowExecutionResult(
 data class FlowBrainResponse(
     val reply: String,
     val actions: List<FlowAction> = emptyList(),
-    val providerUsed: String = ""
+    val providerUsed: String = "",
+    val reasoning: String = "",
+    val thinkingMs: Long = 0L
 )

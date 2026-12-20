@@ -3,18 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FluentFlow — Fast AI Voice Dictation &amp; Flow Assistant for Android</title>
-  <meta name="description" content="Download FluentFlow v3.4.0 APK: redesigned Hey Flow assistant overlay with 19-bar Aurora waveform &amp; vector glyphs, Fetch Live Models API picker (no more EOL errors!), multi-turn Flow AI memory, and editable model IDs for every provider." />
+  <title>FluentFlow — AI Voice Dictation &amp; Flow Assistant for Android</title>
+  <meta name="description" content="Download FluentFlow v3.5.0 APK: crisp Google-Assistant-inspired Hey Flow bottom deck with sweeping Cobalt/Cyan edge light beam, selectable Reasoning Effort + collapsible Thought Process viewer, full Markdown rendering in Flow chat, and 7 new Android tools." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
-    :root { --bg:#070b14; --surface:#0f172a; --surface-alt:#17233b; --text:#f1f5f9; --muted:#9fb0c9; --primary:#4f93ff; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.45); }
+    :root { --bg:#050811; --surface:#0c1324; --surface-alt:#152038; --text:#f8fafc; --muted:#9fb0c9; --primary:#1b6ef3; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.5); }
     * { box-sizing:border-box; margin:0; padding:0; }
     body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; min-height:100vh; }
-    .wrap { max-width:720px; margin:0 auto; padding:36px 20px 64px; }
-    .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:32px; }
+    .beam { height:3px; background:linear-gradient(90deg,#1b6ef3,#00b4d8,#67e8f9,#1b6ef3); width:100%; }
+    .wrap { max-width:720px; margin:0 auto; padding:34px 20px 64px; }
+    .top { display:flex; align-items:center; justify-content:space-between; margin-bottom:30px; }
     .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:1.2rem; }
     .badge { background:var(--pill-bg); color:var(--pill-text); font-size:0.78rem; font-weight:600; padding:5px 11px; border-radius:999px; border:1px solid #1e4285; }
-    .hero { background:var(--surface); border:1px solid var(--border); border-radius:28px; padding:34px 26px; box-shadow:var(--shadow); text-align:center; }
+    .hero { background:var(--surface); border:1px solid var(--border); border-radius:24px; padding:34px 26px; box-shadow:var(--shadow); text-align:center; overflow:hidden; position:relative; }
     .hero-mark { width:78px; height:78px; margin:0 auto 18px; background:var(--surface-alt); border-radius:22px; display:grid; place-items:center; border:1px solid var(--border); }
     h1 { font-size:clamp(1.75rem,5vw,2.35rem); line-height:1.15; letter-spacing:-0.03em; margin-bottom:12px; }
     .lead { color:var(--muted); font-size:1.02rem; max-width:520px; margin:0 auto 26px; }
@@ -22,7 +23,7 @@
     .cta { display:inline-flex; align-items:center; justify-content:center; gap:10px; background:linear-gradient(135deg,#1b6ef3,#0096c7); color:#fff; text-decoration:none; font-weight:700; font-size:1.02rem; padding:15px 30px; border-radius:999px; width:100%; max-width:340px; }
     .gh-link { color:var(--accent); text-decoration:none; font-size:0.92rem; font-weight:600; }
     .meta-row { display:flex; flex-wrap:wrap; justify-content:center; gap:8px 18px; margin-top:16px; font-size:0.85rem; color:var(--muted); }
-    .section { background:var(--surface); border:1px solid var(--border); border-radius:22px; padding:22px; margin-top:16px; }
+    .section { background:var(--surface); border:1px solid var(--border); border-radius:20px; padding:22px; margin-top:16px; }
     .section h2 { font-size:1.08rem; margin-bottom:12px; }
     ul.notes { padding-left:20px; color:var(--muted); font-size:0.93rem; display:grid; gap:6px; }
     ul.notes strong { color:var(--text); }
@@ -32,6 +33,7 @@
   </style>
 </head>
 <body>
+  <div class="beam"></div>
   <main class="wrap">
     <header class="top">
       <div class="brand">
@@ -43,7 +45,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v3.4.0 · Aurora &amp; Live Models</span>
+      <span class="badge">v3.5.0 · Reasoning &amp; Deck</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -54,36 +56,37 @@
           </g>
         </svg>
       </div>
-      <h1>Flagship overlay.<br/>Live models only.</h1>
-      <p class="lead">Completely redesigned Pixel-Gemini-inspired "Hey Flow" bottom sheet with a 60 FPS 19-bar Aurora waveform, Fetch Live Models API picker (no more EOL overrides), and multi-turn conversation memory.</p>
+      <h1>Sharp assistant deck.<br/>Inspectable reasoning.</h1>
+      <p class="lead">Crisp Google-Assistant-inspired "Hey Flow" bottom deck with sweeping Cobalt/Cyan edge light beam, selectable Reasoning Effort + collapsible Thought Process traces, Markdown rendering, and 7 new Android tools.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v3.4.0.apk" download="FluentFlow-v3.4.0.apk">
+        <a class="cta" href="/FluentFlow-v3.5.0.apk" download="FluentFlow-v3.5.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download APK (40.2 MB)
         </a>
         <a class="gh-link" href="https://github.com/ItzPhantomm/FluentFlow" target="_blank" rel="noopener">View source &amp; releases on GitHub →</a>
       </div>
       <div class="meta-row">
-        <span>Android 8.0+</span><span>·</span><span>Multi-Turn AI</span><span>·</span><span>Apache-2.0</span>
+        <span>Android 8.0+</span><span>·</span><span>Reasoning Viewer</span><span>·</span><span>Apache-2.0</span>
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v3.4.0</h2>
+      <h2>What's new in v3.5.0</h2>
       <ul class="notes">
-        <li><strong>Redesigned "Hey Flow" Assistant Sheet:</strong> Obsidian glass card with subtle cyan hairline rim, drag handle pill, uppercase tracked micro-header, crisp vector <strong>Mic / Expand / Close</strong> glyph pills, and a live 60 FPS <strong>19-bar Aurora waveform</strong>.</li>
-        <li><strong>Fetch Live Models (Zero EOL Errors):</strong> Removed hardcoded EOL model overrides. Tap <strong>Fetch Live Models</strong> on <strong>NVIDIA NIM</strong>, <strong>Gemini</strong>, <strong>Groq</strong>, or <strong>Custom</strong> to load ONLY currently active models directly from the provider's <code>/models</code> API and save immediately on tap.</li>
-        <li><strong>Multi-Turn Conversation Memory:</strong> Flow now sends your last 6 conversation turns so follow-ups (<em>"make it shorter"</em>, <em>"explain more simply"</em>, <em>"copy that"</em>) work naturally.</li>
+        <li><strong>Google-Assistant-Inspired "Hey Flow" Command Deck:</strong> Solid deep obsidian bar (<code>#050811</code>), sweeping <code>3dp</code> Cobalt → Cyan top edge light beam, crisp 4-point Flow spark mark, high-contrast prompt typography, and sharp circular glyph controls.</li>
+        <li><strong>Reasoning Effort Selector &amp; Collapsible Trace Viewer:</strong> Choose <code>Off</code> / <code>Low</code> / <code>Medium</code> / <code>High</code> inside <strong>Flow → Settings</strong>. Extracts Gemini <code>thought</code> parts, OpenAI/NIM <code>reasoning_content</code>, and inline <code>&lt;think&gt;</code> tags — tap <strong>▸ Thought process</strong> above any reply to expand cleanly.</li>
+        <li><strong>Full Markdown Rendering in Flow Chat:</strong> Headings, bullets, <strong>bold</strong>, <em>italic</em>, <code>inline code</code> pills, and horizontally scrollable code blocks.</li>
+        <li><strong>7 New Tools:</strong> <code>open_camera</code>, <code>create_calendar_event</code>, <code>share_text</code>, <code>send_email</code> (confirm-gated), <code>toggle_dnd</code>, <code>search_play_store</code>, and <code>open_url</code>.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: 06b962e1b18d6fe406f9efe26885c68f4d516375401336f7bde3920500f57c4f</span>
+        <span id="sha">SHA-256: a29196a48895328fe66a7779c9c700c6046c8a9dcee97c03d534eeb50ce0920f</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.4.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.5.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("06b962e1b18d6fe406f9efe26885c68f4d516375401336f7bde3920500f57c4f").then(() => {
+      navigator.clipboard.writeText("a29196a48895328fe66a7779c9c700c6046c8a9dcee97c03d534eeb50ce0920f").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

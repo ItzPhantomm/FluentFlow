@@ -40,6 +40,15 @@ class FlowBrain(
         - save_note: {"text":"note content"}
         - memory_save: {"key":"short key","value":"value"}
         - memory_get: {"key":"short key"}
+        - open_camera: {}
+        - create_calendar_event: {"title":"event title","description":"optional"}
+        - share_text: {"text":"text to share"}
+        - send_email: {"to":"email@example.com","subject":"subject","body":"body"} (always requires_confirm:true)
+        - toggle_dnd: {}
+        - search_play_store: {"query":"app name"}
+        - open_url: {"url":"https://..."}
+        - battery_status: {}
+        - read_clipboard: {}
 
         Keep "reply" crisp, practical, and direct.
     """.trimIndent()
@@ -80,61 +89,72 @@ class FlowBrain(
 
         var lastError: Throwable? = null
         var attemptedAny = false
+        val startNs = System.nanoTime()
+        val effort = flowPrefs.reasoningEffort.lowercase()
         for (p in order) {
             try {
                 when (p) {
                     "groq" -> if (groqKey.isNotBlank()) {
                         attemptedAny = true
                         val modelId = flowPrefs.groqModel.trim().ifBlank { "llama-3.3-70b-versatile" }
-                        val raw = postOpenAiChat(
+                        val (raw, thought) = postOpenAiChat(
                             url = "https://api.groq.com/openai/v1/chat/completions",
                             apiKey = groqKey,
                             model = modelId,
                             userContent = fullUser,
-                            recentTurns = recentTurns
+                            recentTurns = recentTurns,
+                            reasoningEffort = effort
                         )
-                        return@runCatching parseStructured(raw, "Groq · ${modelId.substringAfter('/')}")
+                        val ms = (System.nanoTime() - startNs) / 1_000_000L
+                        return@runCatching parseStructured(raw, "Groq · ${modelId.substringAfter('/')}", thought, ms)
                     }
                     "gemini" -> if (geminiKey.isNotBlank()) {
                         attemptedAny = true
                         val modelId = flowPrefs.geminiModel.trim().ifBlank { "gemini-2.5-flash" }
-                        val raw = postGemini(
+                        val (raw, thought) = postGemini(
                             apiKey = geminiKey,
                             model = modelId,
                             userContent = fullUser,
-                            recentTurns = recentTurns
+                            recentTurns = recentTurns,
+                            reasoningEffort = effort
                         )
-                        return@runCatching parseStructured(raw, "Gemini · $modelId")
+                        val ms = (System.nanoTime() - startNs) / 1_000_000L
+                        return@runCatching parseStructured(raw, "Gemini · $modelId", thought, ms)
                     }
                     "nvidia" -> if (nvidiaKey.isNotBlank()) {
                         attemptedAny = true
                         val modelId = flowPrefs.nvidiaModel.trim().ifBlank { "meta/llama-3.3-70b-instruct" }
-                        val raw = postOpenAiChat(
+                        val (raw, thought) = postOpenAiChat(
                             url = "https://integrate.api.nvidia.com/v1/chat/completions",
                             apiKey = nvidiaKey,
                             model = modelId,
                             userContent = fullUser,
-                            recentTurns = recentTurns
+                            recentTurns = recentTurns,
+                            reasoningEffort = effort
                         )
-                        return@runCatching parseStructured(raw, "NVIDIA · ${modelId.substringAfter('/')}")
+                        val ms = (System.nanoTime() - startNs) / 1_000_000L
+                        return@runCatching parseStructured(raw, "NVIDIA · ${modelId.substringAfter('/')}", thought, ms)
                     }
                     "custom" -> if (customUrl.isNotBlank()) {
                         attemptedAny = true
                         val endpoint = if (customUrl.endsWith("/chat/completions")) customUrl else "${customUrl.trimEnd('/')}/chat/completions"
                         val modelId = flowPrefs.customModel.trim().ifBlank { "gpt-4o-mini" }
-                        val raw = postOpenAiChat(
+                        val (raw, thought) = postOpenAiChat(
                             url = endpoint,
                             apiKey = flowPrefs.customApiKey.trim(),
                             model = modelId,
                             userContent = fullUser,
-                            recentTurns = recentTurns
+                            recentTurns = recentTurns,
+                            reasoningEffort = effort
                         )
-                        return@runCatching parseStructured(raw, "Custom · $modelId")
+                        val ms = (System.nanoTime() - startNs) / 1_000_000L
+                        return@runCatching parseStructured(raw, "Custom · $modelId", thought, ms)
                     }
                     "local" -> if (localModel != null) {
                         attemptedAny = true
                         val raw = runLocalMediaPipe(localModel, fullUser)
-                        return@runCatching parseStructured(raw, localModel.displayName)
+                        val ms = (System.nanoTime() - startNs) / 1_000_000L
+                        return@runCatching parseStructured(raw, localModel.displayName, "", ms)
                     }
                 }
             } catch (t: Throwable) {
@@ -254,8 +274,9 @@ class FlowBrain(
         apiKey: String,
         model: String,
         userContent: String,
-        recentTurns: List<Pair<String, String>> = emptyList()
-    ): String {
+        recentTurns: List<Pair<String, String>> = emptyList(),
+        reasoningEffort: String = "medium"
+    ): Pair<String, String> {
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", systemPrompt))
         recentTurns.forEach { (r, t) ->
@@ -263,28 +284,43 @@ class FlowBrain(
         }
         messages.put(JSONObject().put("role", "user").put("content", userContent))
 
-        val body = JSONObject()
-            .put("model", model)
-            .put("temperature", 0.25)
-            .put("max_tokens", 512)
-            .put("messages", messages)
-            .toString()
-
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "POST"
-            connectTimeout = 10_000
-            readTimeout = 30_000
-            doOutput = true
-            setRequestProperty("User-Agent", "FluentFlow/3.1 (Android)")
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("Content-Type", "application/json")
-            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+        fun buildPayload(includeReasoning: Boolean): String {
+            val obj = JSONObject()
+                .put("model", model)
+                .put("temperature", 0.25)
+                .put("max_tokens", if (reasoningEffort == "high") 1024 else 512)
+                .put("messages", messages)
+            if (includeReasoning && reasoningEffort in setOf("low", "medium", "high")) {
+                obj.put("reasoning_effort", reasoningEffort)
+            }
+            return obj.toString()
         }
-        conn.outputStream.use { it.write(body.toByteArray()) }
-        val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-        val resp = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        conn.disconnect()
+
+        fun send(payload: String): Pair<Int, String> {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = 10_000
+                readTimeout = 45_000
+                doOutput = true
+                setRequestProperty("User-Agent", "FluentFlow/3.5 (Android)")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Content-Type", "application/json")
+                if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+            }
+            conn.outputStream.use { it.write(payload.toByteArray()) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val resp = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            conn.disconnect()
+            return code to resp
+        }
+
+        var (code, resp) = send(buildPayload(includeReasoning = reasoningEffort != "off"))
+        if (code == 400 && reasoningEffort != "off") {
+            val retry = send(buildPayload(includeReasoning = false))
+            code = retry.first
+            resp = retry.second
+        }
         if (code !in 200..299) {
             val msg = runCatching {
                 val jo = JSONObject(resp)
@@ -294,20 +330,24 @@ class FlowBrain(
             }.getOrNull()
             error(msg ?: "HTTP $code: ${resp.take(180)}")
         }
-        return JSONObject(resp)
+        val msgObj = JSONObject(resp)
             .getJSONArray("choices")
             .getJSONObject(0)
             .getJSONObject("message")
-            .getString("content")
+        val content = msgObj.optString("content", "").trim()
+        val apiReasoning = msgObj.optString("reasoning_content", "")
+            .ifBlank { msgObj.optString("reasoning", "") }
             .trim()
+        return content to apiReasoning
     }
 
     private fun postGemini(
         apiKey: String,
         model: String,
         userContent: String,
-        recentTurns: List<Pair<String, String>> = emptyList()
-    ): String {
+        recentTurns: List<Pair<String, String>> = emptyList(),
+        reasoningEffort: String = "medium"
+    ): Pair<String, String> {
         val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
         val contents = JSONArray()
         recentTurns.forEach { (r, t) ->
@@ -322,22 +362,32 @@ class FlowBrain(
                 .put("role", "user")
                 .put("parts", JSONArray().put(JSONObject().put("text", userContent)))
         )
+        val budget = when (reasoningEffort) {
+            "off" -> 0
+            "low" -> 1024
+            "high" -> 8192
+            else -> 4096
+        }
+        val genCfg = JSONObject().put("temperature", 0.25)
+        if (model.contains("2.5")) {
+            genCfg.put("thinkingConfig", JSONObject().put("thinkingBudget", budget))
+        }
         val primaryBody = JSONObject()
             .put(
                 "system_instruction",
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
             )
             .put("contents", contents)
-            .put("generationConfig", JSONObject().put("temperature", 0.25))
+            .put("generationConfig", genCfg)
             .toString()
 
         fun send(payload: String): Pair<Int, String> {
             val conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 10_000
-                readTimeout = 30_000
+                readTimeout = 45_000
                 doOutput = true
-                setRequestProperty("User-Agent", "FluentFlow/3.2 (Android)")
+                setRequestProperty("User-Agent", "FluentFlow/3.5 (Android)")
                 setRequestProperty("Accept", "application/json")
                 setRequestProperty("Content-Type", "application/json")
             }
@@ -350,7 +400,6 @@ class FlowBrain(
         }
 
         var (code, resp) = send(primaryBody)
-        // Fallback for Gemini models that reject system_instruction with HTTP 400.
         if (code == 400) {
             val fallbackBody = JSONObject()
                 .put(
@@ -370,14 +419,20 @@ class FlowBrain(
             val msg = runCatching { JSONObject(resp).optJSONObject("error")?.optString("message") }.getOrNull()
             error(msg?.ifBlank { null } ?: "Gemini HTTP $code: ${resp.take(180)}")
         }
-        return JSONObject(resp)
+        val parts = JSONObject(resp)
             .getJSONArray("candidates")
             .getJSONObject(0)
             .getJSONObject("content")
             .getJSONArray("parts")
-            .getJSONObject(0)
-            .getString("text")
-            .trim()
+        val thoughtSb = StringBuilder()
+        val textSb = StringBuilder()
+        for (i in 0 until parts.length()) {
+            val p = parts.optJSONObject(i) ?: continue
+            val t = p.optString("text", "")
+            if (p.optBoolean("thought", false)) thoughtSb.append(t)
+            else textSb.append(t)
+        }
+        return textSb.toString().trim() to thoughtSb.toString().trim()
     }
 
     private fun runLocalMediaPipe(model: ModelEntry, userContent: String): String {
@@ -395,8 +450,24 @@ class FlowBrain(
         }
     }
 
-    private fun parseStructured(raw: String, providerUsed: String): FlowBrainResponse {
-        val cleaned = raw
+    private fun parseStructured(
+        raw: String,
+        providerUsed: String,
+        apiReasoning: String = "",
+        thinkingMs: Long = 0L
+    ): FlowBrainResponse {
+        // Extract <think>...</think> tags if emitted inline by reasoning models (DeepSeek-R1, QwQ, etc.)
+        var inlineThought = ""
+        var withoutThink = raw
+        val thinkStart = raw.indexOf("<think>")
+        val thinkEnd = raw.indexOf("</think>")
+        if (thinkStart >= 0 && thinkEnd > thinkStart) {
+            inlineThought = raw.substring(thinkStart + 7, thinkEnd).trim()
+            withoutThink = (raw.substring(0, thinkStart) + raw.substring(thinkEnd + 8)).trim()
+        }
+        val combinedThought = listOf(apiReasoning, inlineThought).filter { it.isNotBlank() }.joinToString("\n\n")
+
+        val cleaned = withoutThink
             .removePrefix("```json")
             .removePrefix("```")
             .removeSuffix("```")
@@ -421,7 +492,7 @@ class FlowBrain(
                             po.keys().forEach { k -> put(k, po.optString(k)) }
                         }
                     }
-                    val mustConfirm = a.optBoolean("requires_confirm", false) || name == "call" || name == "sms"
+                    val mustConfirm = a.optBoolean("requires_confirm", false) || name == "call" || name == "sms" || name == "send_email"
                     add(
                         FlowAction(
                             action = name,
@@ -432,9 +503,21 @@ class FlowBrain(
                     )
                 }
             }
-            FlowBrainResponse(reply = reply, actions = actions, providerUsed = providerUsed)
+            FlowBrainResponse(
+                reply = reply,
+                actions = actions,
+                providerUsed = providerUsed,
+                reasoning = combinedThought,
+                thinkingMs = thinkingMs
+            )
         }.getOrElse {
-            FlowBrainResponse(reply = cleaned.ifBlank { "Done." }, actions = emptyList(), providerUsed = providerUsed)
+            FlowBrainResponse(
+                reply = cleaned.ifBlank { "Done." },
+                actions = emptyList(),
+                providerUsed = providerUsed,
+                reasoning = combinedThought,
+                thinkingMs = thinkingMs
+            )
         }
     }
 }

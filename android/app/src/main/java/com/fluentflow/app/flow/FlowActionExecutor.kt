@@ -67,6 +67,19 @@ class FlowActionExecutor(
             "flip_coin" -> flipCoin()
             "roll_dice" -> rollDice()
             "read_clipboard" -> readClipboard()
+            "open_camera" -> openCamera()
+            "create_calendar_event" -> createCalendarEvent(
+                title = action.params["title"] ?: "Flow Event",
+                desc = action.params["description"].orEmpty()
+            )
+            "share_text" -> shareText(action.params["text"].orEmpty())
+            "send_email" -> composeEmail(
+                to = action.params["to"].orEmpty(),
+                subject = action.params["subject"].orEmpty(),
+                body = action.params["body"].orEmpty()
+            )
+            "toggle_dnd" -> openDndSettings()
+            "search_play_store" -> searchPlayStore(action.params["query"].orEmpty())
             "save_note" -> saveNote(action.params["text"].orEmpty())
             "memory_save" -> saveMemory(
                 key = action.params["key"].orEmpty(),
@@ -321,6 +334,53 @@ class FlowActionExecutor(
         val txt = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty().trim()
         return if (txt.isEmpty()) FlowExecutionResult(false, "Clipboard empty", "Nothing copied right now.", "Your clipboard is empty.")
         else FlowExecutionResult(true, "Clipboard", txt.take(400), "Here's what you copied.")
+    }
+
+    private fun openCamera(): FlowExecutionResult {
+        context.startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return FlowExecutionResult(true, "Camera opened", "Ready to capture.", "Opening camera.")
+    }
+
+    private fun createCalendarEvent(title: String, desc: String): FlowExecutionResult {
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            data = android.provider.CalendarContract.Events.CONTENT_URI
+            putExtra(android.provider.CalendarContract.Events.TITLE, title)
+            if (desc.isNotBlank()) putExtra(android.provider.CalendarContract.Events.DESCRIPTION, desc)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        return FlowExecutionResult(true, "Calendar event", title, "Opening calendar for $title.")
+    }
+
+    private fun shareText(text: String): FlowExecutionResult {
+        if (text.isBlank()) return FlowExecutionResult(false, "Share", "Nothing to share.", "Nothing to share.")
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(send, "Share via").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return FlowExecutionResult(true, "Share sheet opened", text.take(120), "Sharing.")
+    }
+
+    private fun composeEmail(to: String, subject: String, body: String): FlowExecutionResult {
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$to")).apply {
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, body)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+        return FlowExecutionResult(true, "Email draft opened", "$to · $subject", "Email draft ready.")
+    }
+
+    private fun openDndSettings(): FlowExecutionResult {
+        context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return FlowExecutionResult(true, "Sound / DND settings", "Adjust Do Not Disturb or ringtone.", "Opening sound settings.")
+    }
+
+    private fun searchPlayStore(query: String): FlowExecutionResult {
+        val enc = URLEncoder.encode(query, "UTF-8")
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=$enc&c=apps")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return FlowExecutionResult(true, "Play Store search", query, "Searching Play Store for $query.")
     }
 
     private fun saveNote(text: String): FlowExecutionResult {
