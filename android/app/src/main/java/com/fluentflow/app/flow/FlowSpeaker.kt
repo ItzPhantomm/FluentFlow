@@ -22,11 +22,31 @@ class FlowSpeaker(context: Context) {
         }
     }
 
-    fun speak(text: String) {
-        if (!ready || text.isBlank()) return
-        runCatching {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "flow_${System.currentTimeMillis()}")
+    fun speak(text: String, onDone: (() -> Unit)? = null) {
+        if (!ready || text.isBlank()) {
+            onDone?.invoke()
+            return
         }
+        val uttId = "flow_${System.currentTimeMillis()}"
+        if (onDone != null) {
+            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId == uttId) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { onDone() }
+                    }
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    if (utteranceId == uttId) {
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { onDone() }
+                    }
+                }
+            })
+        }
+        runCatching {
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, uttId)
+        }.onFailure { onDone?.invoke() }
     }
 
     fun stop() {

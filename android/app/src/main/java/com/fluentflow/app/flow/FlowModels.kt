@@ -26,7 +26,7 @@ data class FlowPrefs(
     val geminiApiKey: String = "",
     val geminiModel: String = "gemini-2.5-flash",
     val nvidiaApiKey: String = "",
-    val nvidiaModel: String = "meta/llama-3.3-70b-instruct",
+    val nvidiaModel: String = "meta/llama-3.1-70b-instruct",
     val customBaseUrl: String = "",
     val customApiKey: String = "",
     val customModel: String = "gpt-4o-mini",

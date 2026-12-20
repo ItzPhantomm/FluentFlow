@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentFlow — Fast AI Voice Dictation &amp; Flow Assistant for Android</title>
-  <meta name="description" content="Download FluentFlow v3.2.0 APK: whisper-large-v3-turbo on Cloudflare Worker, phonetic app aliases (YouTube fix), FlowBrain HTTP 400 fix, Wake Word + multi-sample voiceprint enrollment, Flow boot animation, and instant offline utilities." />
+  <meta name="description" content="Download FluentFlow v3.3.0 APK: Live Voice Mode (Gemini/ChatGPT-style hands-free voice chat), system-wide Hey Flow WindowManager popup bar over ANY app, one-shot Hey Flow commands, and NVIDIA NIM auto-fallback + model presets." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
     :root { --bg:#070b14; --surface:#0f172a; --surface-alt:#17233b; --text:#f1f5f9; --muted:#9fb0c9; --primary:#4f93ff; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.45); }
@@ -43,7 +43,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v3.2.0 · Turbo &amp; Wake Word</span>
+      <span class="badge">v3.3.0 · Live Voice &amp; Overlay</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -54,38 +54,37 @@
           </g>
         </svg>
       </div>
-      <h1>Say "Hey Flow."<br/>Only your voice.</h1>
-      <p class="lead">Cloudflare Worker upgraded to whisper-large-v3-turbo, phonetic app aliases (fixes "You too" → YouTube), FlowBrain HTTP 400 retry fix, custom Wake Word with multi-accent voiceprint enrollment, Flow boot animation, and instant utilities.</p>
+      <h1>Live Voice.<br/>Over every app.</h1>
+      <p class="lead">Gemini/ChatGPT-style hands-free Live Voice Mode, true system-wide "Hey Flow" bottom popup bar (no more background launch block!), one-shot commands, and NVIDIA NIM auto-fallback + model presets.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v3.2.0.apk" download="FluentFlow-v3.2.0.apk">
+        <a class="cta" href="/FluentFlow-v3.3.0.apk" download="FluentFlow-v3.3.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download APK (40.2 MB)
         </a>
         <a class="gh-link" href="https://github.com/ItzPhantomm/FluentFlow" target="_blank" rel="noopener">View source &amp; releases on GitHub →</a>
       </div>
       <div class="meta-row">
-        <span>Android 8.0+</span><span>·</span><span>Whisper Turbo</span><span>·</span><span>Apache-2.0</span>
+        <span>Android 8.0+</span><span>·</span><span>Live Voice</span><span>·</span><span>Apache-2.0</span>
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v3.2.0</h2>
+      <h2>What's new in v3.3.0</h2>
       <ul class="notes">
-        <li><strong>Cloudflare Worker Upgraded to <code>whisper-large-v3-turbo</code>:</strong> Deployed with <code>vad_filter: true</code> and automatic fallback to <code>@cf/openai/whisper</code> — drastically sharper accuracy.</li>
-        <li><strong>Phonetic App Alias Fixes (Rust):</strong> Maps common Whisper mishearings (<code>"you too"</code> → <code>YouTube</code>, <code>"turmux"</code> → <code>Termux</code>, <code>"whats app"</code> → <code>WhatsApp</code>, <code>"dis cord"</code> → <code>Discord</code>, etc.) in <code>&lt;1 ms</code>.</li>
-        <li><strong>Fixed FlowBrain HTTP 400 (Bad Request):</strong> Simplified Test AI Connection prompt, removed brittle Gemini <code>responseMimeType</code>, added automatic retry without <code>system_instruction</code> on 400, and exposes full error details.</li>
-        <li><strong>Custom Wake Word + Multi-Sample Voiceprint:</strong> Set your own keyword (default <code>"Hey Flow"</code>), record multiple voice samples across accents (zero extra model download, 16-dim on-device spectral embedding), and pick Strict/Balanced/Relaxed sensitivity inside <strong>Flow → Settings</strong>.</li>
-        <li><strong>Flow Boot Animation &amp; Instant Utilities:</strong> Crisp ~480 ms boot intro when entering Flow, plus offline <code>battery_status</code>, <code>current_time</code>, <code>current_date</code>, <code>read_clipboard</code>, <code>open_url</code>, <code>flip_coin</code>, and <code>roll_dice</code>.</li>
+        <li><strong>Live Voice Mode (Flow Header Icon):</strong> Hands-free Gemini/ChatGPT-style voice conversation canvas — big pulsing Cobalt/Cyan Orb, live captions, automatic <code>Listen → Think → Speak → Auto-Listen</code> loop, Pause &amp; End Live buttons.</li>
+        <li><strong>System-Wide "Hey Flow" Custom Popup Bar:</strong> Drawn directly via <code>WindowManager.TYPE_APPLICATION_OVERLAY</code> so it works <strong>outside the app</strong> over YouTube, Discord, WhatsApp, and Home Screen (bypasses Android 10–15 background launch blocks!).</li>
+        <li><strong>One-Shot Wake Commands:</strong> Say <code>"Hey Flow open YouTube"</code> in one breath and it executes immediately without waiting for a second prompt.</li>
+        <li><strong>Fixed NVIDIA NIM <code>function cannot be invoked</code>:</strong> Defaults to <code>meta/llama-3.1-70b-instruct</code>, auto-falls back to <code>meta/llama-3.1-8b-instruct</code> if a model isn't enabled, and adds one-tap model preset chips for both <strong>NVIDIA NIM</strong> and <strong>Gemini</strong>.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: 5387b3351b43a23464336f830aec7d9d07a60553e75cbd4d395d192acd3a35e1</span>
+        <span id="sha">SHA-256: ad2df07a2e6f05ac43f7dafa9dc764a6d246af9899d3e933d017aafa8c4a64a1</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.2.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.3.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("5387b3351b43a23464336f830aec7d9d07a60553e75cbd4d395d192acd3a35e1").then(() => {
+      navigator.clipboard.writeText("ad2df07a2e6f05ac43f7dafa9dc764a6d246af9899d3e933d017aafa8c4a64a1").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

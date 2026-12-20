@@ -305,7 +305,7 @@ class AppRepository(context: Context) {
         geminiApiKey = store.getString("flow_gemini_key", "") ?: "",
         geminiModel = store.getString("flow_gemini_model", "gemini-2.5-flash") ?: "gemini-2.5-flash",
         nvidiaApiKey = store.getString("flow_nvidia_key", "") ?: "",
-        nvidiaModel = store.getString("flow_nvidia_model", "meta/llama-3.3-70b-instruct") ?: "meta/llama-3.3-70b-instruct",
+        nvidiaModel = store.getString("flow_nvidia_model", "meta/llama-3.1-70b-instruct") ?: "meta/llama-3.1-70b-instruct",
         customBaseUrl = store.getString("flow_custom_url", "") ?: "",
         customApiKey = store.getString("flow_custom_key", "") ?: "",
         customModel = store.getString("flow_custom_model", "gpt-4o-mini") ?: "gpt-4o-mini",

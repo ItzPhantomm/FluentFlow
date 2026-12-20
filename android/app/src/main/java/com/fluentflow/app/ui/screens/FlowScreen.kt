@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
@@ -128,7 +129,9 @@ fun FlowScreen(
     onDownloadModel: (ModelEntry) -> Unit = {},
     onCancelDownload: () -> Unit = {},
     onDeleteModel: (ModelEntry) -> Unit = {},
-    onTestBrain: ((Boolean, String) -> Unit) -> Unit = {}
+    onTestBrain: ((Boolean, String) -> Unit) -> Unit = {},
+    liveVoiceMode: Boolean = false,
+    onToggleLiveVoice: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     var input by remember { mutableStateOf("") }
@@ -219,6 +222,13 @@ fun FlowScreen(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onToggleLiveVoice(!liveVoiceMode) }) {
+                    Icon(
+                        Icons.Rounded.GraphicEq,
+                        contentDescription = "Live voice mode",
+                        tint = if (liveVoiceMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = { onFlowPrefsChange(flowPrefs.copy(ttsEnabled = !flowPrefs.ttsEnabled)) }) {
                     Icon(
                         if (flowPrefs.ttsEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
@@ -237,9 +247,64 @@ fun FlowScreen(
             }
         }
 
-        // Main canvas: empty hero orb OR conversation feed
+        // Main canvas: Live Voice Canvas OR empty hero orb OR conversation feed
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (messages.isEmpty()) {
+            if (liveVoiceMode) {
+                val lastReply = messages.lastOrNull { it.role != "user" }?.text.orEmpty()
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    FlowOrb(
+                        listening = listening,
+                        thinking = thinking,
+                        amplitude = amplitude,
+                        size = 168.dp
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        when {
+                            listening -> "Listening…"
+                            thinking -> "Thinking…"
+                            else -> "Live Voice"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        when {
+                            listening && partialTranscript.isNotBlank() -> partialTranscript
+                            lastReply.isNotBlank() -> lastReply
+                            else -> "Speak naturally — Flow listens, replies aloud, and keeps the conversation going."
+                        },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 4
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FilledTonalButton(
+                            onClick = onToggleMic,
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Icon(if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(if (listening) "Pause" else "Speak")
+                        }
+                        Button(
+                            onClick = { onToggleLiveVoice(false) },
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("End Live")
+                        }
+                    }
+                }
+            } else if (messages.isEmpty()) {
                 Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -675,6 +740,18 @@ private fun FlowSettingsSheet(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash").forEach { m ->
+                        FilterChip(
+                            selected = flowPrefs.geminiModel == m,
+                            onClick = { onChange(flowPrefs.copy(geminiModel = m)) },
+                            label = { Text(m) }
+                        )
+                    }
+                }
             }
         }
 
@@ -697,6 +774,22 @@ private fun FlowSettingsSheet(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "meta/llama-3.1-8b-instruct",
+                        "meta/llama-3.1-70b-instruct",
+                        "nvidia/llama-3.1-nemotron-70b-instruct"
+                    ).forEach { m ->
+                        FilterChip(
+                            selected = flowPrefs.nvidiaModel == m,
+                            onClick = { onChange(flowPrefs.copy(nvidiaModel = m)) },
+                            label = { Text(m.substringAfter("/")) }
+                        )
+                    }
+                }
             }
         }
 

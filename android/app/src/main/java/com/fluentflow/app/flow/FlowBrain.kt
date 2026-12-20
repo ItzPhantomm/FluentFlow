@@ -99,13 +99,31 @@ class FlowBrain(
                     }
                     "nvidia" -> if (nvidiaKey.isNotBlank()) {
                         attemptedAny = true
-                        val raw = postOpenAiChat(
-                            url = "https://integrate.api.nvidia.com/v1/chat/completions",
-                            apiKey = nvidiaKey,
-                            model = flowPrefs.nvidiaModel.trim().ifBlank { "meta/llama-3.3-70b-instruct" },
-                            userContent = fullUser
-                        )
-                        return@runCatching parseStructured(raw, "NVIDIA NIM")
+                        val primaryModel = flowPrefs.nvidiaModel.trim().ifBlank { "meta/llama-3.1-70b-instruct" }
+                        val candidates = listOf(
+                            primaryModel,
+                            "meta/llama-3.1-8b-instruct",
+                            "meta/llama-3.1-70b-instruct"
+                        ).distinct()
+                        var nvidiaErr: Throwable? = null
+                        for (m in candidates) {
+                            try {
+                                val raw = postOpenAiChat(
+                                    url = "https://integrate.api.nvidia.com/v1/chat/completions",
+                                    apiKey = nvidiaKey,
+                                    model = m,
+                                    userContent = fullUser
+                                )
+                                return@runCatching parseStructured(raw, "NVIDIA NIM")
+                            } catch (e: Throwable) {
+                                nvidiaErr = e
+                                val em = e.message.orEmpty().lowercase()
+                                if (!em.contains("function") && !em.contains("not found") && !em.contains("404") && !em.contains("400")) {
+                                    throw e
+                                }
+                            }
+                        }
+                        throw (nvidiaErr ?: error("NVIDIA NIM model unavailable — pick another model preset in Flow Settings."))
                     }
                     "custom" -> if (customUrl.isNotBlank()) {
                         attemptedAny = true

@@ -139,6 +139,7 @@ private fun FluentFlowRoot(
     var flowMemories by remember { mutableStateOf(repo.loadFlowMemory()) }
     var flowMessages by remember { mutableStateOf<List<FlowMessage>>(emptyList()) }
     var flowThinking by remember { mutableStateOf(false) }
+    var flowLiveVoice by remember { mutableStateOf(false) }
     val flowExecutor = remember { FlowActionExecutor(context, repo) }
     val flowBrain = remember { FlowBrain(context, installer) }
     val flowSpeaker = remember { FlowSpeaker(context) }
@@ -693,7 +694,16 @@ private fun FluentFlowRoot(
                         text = resp.reply,
                         badge = resp.providerUsed
                     )
-                    if (flowPrefs.ttsEnabled && resp.actions.isEmpty()) flowSpeaker.speak(resp.reply)
+                    if (flowLiveVoice && resp.actions.isEmpty()) {
+                        flowSpeaker.speak(resp.reply) {
+                            if (flowLiveVoice && !listening) {
+                                rawText = ""
+                                toggleMic()
+                            }
+                        }
+                    } else if (flowPrefs.ttsEnabled && resp.actions.isEmpty()) {
+                        flowSpeaker.speak(resp.reply)
+                    }
                 }
                 if (resp.actions.isNotEmpty()) executeFlowActions(resp.actions)
             }.onFailure { err ->
@@ -851,6 +861,19 @@ private fun FluentFlowRoot(
                                     flowBrain.testConnection(flowPrefs, prefs, models)
                                 }
                                 cb(ok, msg)
+                            }
+                        },
+                        liveVoiceMode = flowLiveVoice,
+                        onToggleLiveVoice = { enable ->
+                            flowLiveVoice = enable
+                            if (enable) {
+                                if (!listening) {
+                                    rawText = ""
+                                    toggleMic()
+                                }
+                            } else {
+                                flowSpeaker.stop()
+                                if (listening) toggleMic()
                             }
                         }
                     )
