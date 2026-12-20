@@ -343,6 +343,17 @@ fun SettingsScreen(
                             onCheckedChange = { onPrefsChange(prefs.copy(autoInjectText = it)) }
                         )
                     }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(99.dp)
+                    ) {
+                        Text("Enable Voice Keyboard (fixes Termux direct typing)")
+                    }
                 }
             }
         }

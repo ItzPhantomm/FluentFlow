@@ -308,8 +308,9 @@ class FloatingBubbleService : Service() {
             speech.stop()
         } else {
             val prefs = repo.loadPrefs()
+            val terms = repo.loadTerms().map { it.replacement }
             updateBubbleState(BubbleState.LISTENING)
-            speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage)
+            speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms)
         }
     }
 

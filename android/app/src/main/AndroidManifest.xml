@@ -58,6 +58,19 @@
         </service>
 
         <service
+            android:name=".ime.FluentFlowVoiceIme"
+            android:exported="true"
+            android:label="FluentFlow Voice"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/ime_method" />
+        </service>
+
+        <service
             android:name=".overlay.FloatingBubbleService"
             android:exported="false"
             android:foregroundServiceType="microphone" />

@@ -277,8 +277,11 @@ private fun FluentFlowRoot() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         micGranted = granted
-        if (granted && !showOnboarding) speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage)
-        else if (!granted) status = "Microphone permission denied"
+        if (granted && !showOnboarding) {
+            speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms.map { it.replacement })
+        } else if (!granted) {
+            status = "Microphone permission denied"
+        }
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -303,7 +306,7 @@ private fun FluentFlowRoot() {
         }
         val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        if (ok) speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage)
+        if (ok) speech.start(prefs.offlineOnly, prefs.pauseSeconds, prefs.speechLanguage, terms.map { it.replacement })
         else micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 

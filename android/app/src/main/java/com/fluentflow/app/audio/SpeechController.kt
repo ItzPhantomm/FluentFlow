@@ -2,6 +2,7 @@ package com.fluentflow.app.audio
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,7 +27,8 @@ class SpeechController(
     private var activeSessionId = -1
     private var offlinePreferred = false
     private var pauseTimeoutMs = 5_000L // 0 = manual stop only
-    private var speechLanguageTag = ""
+    private var speechLanguageTag = "auto"
+    private var biasWords: List<String> = emptyList()
     private var lastConfirmedSpeechMs = 0L
     private val accumulated = StringBuilder()
     private var currentPartial = ""
@@ -46,7 +48,8 @@ class SpeechController(
     fun start(
         offlinePreferred: Boolean,
         pauseSeconds: Int = 5,
-        languageTag: String = ""
+        languageTag: String = "auto",
+        customTerms: List<String> = emptyList()
     ) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             onError("No speech recognition service available on this device.")
@@ -58,6 +61,11 @@ class SpeechController(
         this.offlinePreferred = offlinePreferred
         this.pauseTimeoutMs = if (pauseSeconds <= 0) 0L else pauseSeconds * 1_000L
         this.speechLanguageTag = languageTag.trim()
+        this.biasWords = customTerms
+            .map { it.trim() }
+            .filter { it.length in 2..40 }
+            .distinct()
+            .take(50)
         this.accumulated.clear()
         this.currentPartial = ""
         this.lastConfirmedSpeechMs = System.currentTimeMillis()
@@ -110,21 +118,40 @@ class SpeechController(
         recognizer = null
     }
 
-    private fun buildCombined(tail: String): String {
-        val base = accumulated.toString().trim()
-        val extra = tail.trim()
-        return when {
-            base.isEmpty() -> extra
-            extra.isEmpty() -> base
-            else -> "$base $extra"
+    private fun mergeWithoutOverlap(base: String, addition: String): String {
+        val b = base.trim()
+        val a = addition.trim()
+        if (b.isEmpty()) return a
+        if (a.isEmpty()) return b
+
+        val bWords = b.split(Regex("\\s+"))
+        val aWords = a.split(Regex("\\s+"))
+        val maxOverlap = minOf(4, bWords.size, aWords.size)
+        for (k in maxOverlap downTo 1) {
+            val suffix = bWords.takeLast(k).map { it.lowercase() }
+            val prefix = aWords.take(k).map { it.lowercase() }
+            if (suffix == prefix) {
+                val tail = aWords.drop(k).joinToString(" ")
+                return if (tail.isEmpty()) b else "$b $tail"
+            }
         }
+        return "$b $a"
+    }
+
+    private fun buildCombined(tail: String): String {
+        return mergeWithoutOverlap(accumulated.toString(), tail)
+    }
+
+    private fun commitText(segment: String) {
+        val merged = mergeWithoutOverlap(accumulated.toString(), segment)
+        accumulated.clear()
+        accumulated.append(merged)
     }
 
     private fun commitPartial() {
         val tail = currentPartial.trim()
         if (tail.isNotEmpty()) {
-            if (accumulated.isNotEmpty()) accumulated.append(' ')
-            accumulated.append(tail)
+            commitText(tail)
             currentPartial = ""
         }
     }
@@ -137,21 +164,35 @@ class SpeechController(
             return
         }
         handler.removeCallbacks(restartRunnable)
-        handler.postDelayed(restartRunnable, 160L)
+        handler.postDelayed(restartRunnable, 120L)
     }
 
+    /**
+     * Picks the best hypothesis using confidence score + custom dictionary hit bonus.
+     */
     private fun pickBestResult(results: Bundle?): String {
         val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return ""
         if (matches.isEmpty()) return ""
         val scores = results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
-        if (scores == null || scores.size != matches.size) {
-            return matches[0].orEmpty().trim()
-        }
         var bestIdx = 0
-        var bestScore = scores[0]
-        for (i in 1 until scores.size) {
-            if (scores[i] > bestScore && !matches[i].isNullOrBlank()) {
-                bestScore = scores[i]
+        var bestTotal = Float.NEGATIVE_INFINITY
+        for (i in matches.indices) {
+            val candidate = matches[i].orEmpty().trim()
+            if (candidate.isEmpty()) continue
+            val baseScore = if (scores != null && i < scores.size && scores[i] >= 0f) {
+                scores[i]
+            } else {
+                // Slightly prefer higher-ranked results when recognizer omits scores.
+                0.7f - (i * 0.05f)
+            }
+            val lower = candidate.lowercase()
+            val vocabBonus = if (biasWords.isNotEmpty()) {
+                val hits = biasWords.count { term -> lower.contains(term.lowercase()) }
+                hits * 0.08f
+            } else 0f
+            val total = baseScore + vocabBonus
+            if (total > bestTotal) {
+                bestTotal = total
                 bestIdx = i
             }
         }
@@ -175,7 +216,7 @@ class SpeechController(
 
             override fun onRmsChanged(rmsdB: Float) {
                 if (!sessionActive || id != activeSessionId) return
-                // Pure visual meter ONLY — never resets the pause timeout (prevents room noise from keeping mic open forever).
+                // Pure visual meter ONLY — never resets pause timer.
                 val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
                 onAmplitude(norm)
             }
@@ -194,7 +235,6 @@ class SpeechController(
                     SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
                     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
                         commitPartial()
-                        // Check real timeout strictly against lastConfirmedSpeechMs (never reset by silence/noise).
                         scheduleNextSegment(id)
                     }
                     SpeechRecognizer.ERROR_NETWORK,
@@ -226,8 +266,7 @@ class SpeechController(
                 if (!sessionActive || id != activeSessionId) return
                 val text = pickBestResult(results)
                 if (text.isNotBlank()) {
-                    if (accumulated.isNotEmpty()) accumulated.append(' ')
-                    accumulated.append(text)
+                    commitText(text)
                     currentPartial = ""
                     lastConfirmedSpeechMs = System.currentTimeMillis()
                     armPauseTimer()
@@ -255,10 +294,10 @@ class SpeechController(
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_CONFIDENCE_SCORES, true)
             if (autoDetectAccent) {
-                // Android 14+ (API 34) supports automatic language/accent detection.
-                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                if (Build.VERSION.SDK_INT >= 34) {
                     putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
                     putExtra(
                         RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES,
@@ -270,10 +309,18 @@ class SpeechController(
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
             }
+            // Feed custom dictionary terms directly into Android 13+ speech recognizer for better accent/word accuracy.
+            if (Build.VERSION.SDK_INT >= 33 && biasWords.isNotEmpty()) {
+                putStringArrayListExtra(
+                    RecognizerIntent.EXTRA_BIASING_STRINGS,
+                    ArrayList(biasWords)
+                )
+            }
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offlinePreferred)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_200L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1_500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_200L)
+            // Longer silence windows stop fast speech from getting chopped mid-sentence.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2_500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4_000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000L)
         }
         runCatching { engine.startListening(intent) }.onFailure {
             cancelInternal()
