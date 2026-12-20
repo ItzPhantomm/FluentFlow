@@ -16,26 +16,10 @@ WHISPER_BIN = os.environ.get("WHISPER_BIN", "/opt/fluentflow-stt/whisper-cli")
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "/opt/fluentflow-stt/models/ggml-small.en-q5_1.bin")
 WHISPER_THREADS = os.environ.get("WHISPER_THREADS", "3")  # Cap CPU usage so VPS stays responsive
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB max clip (~5 minutes 16kHz PCM16)
-RATE_LIMIT_MAX = 40  # generous per-IP requests per minute
-RATE_LIMIT_WINDOW = 60.0
 
 mimetypes.add_type("application/vnd.android.package-archive", ".apk")
 
 _concurrency_sem = threading.Semaphore(2)
-_rate_lock = threading.Lock()
-_rate_buckets = defaultdict(list)
-
-
-def _check_rate_limit(client_ip: str) -> bool:
-    now = time.monotonic()
-    with _rate_lock:
-        hits = [t for t in _rate_buckets[client_ip] if now - t < RATE_LIMIT_WINDOW]
-        if len(hits) >= RATE_LIMIT_MAX:
-            _rate_buckets[client_ip] = hits
-            return False
-        hits.append(now)
-        _rate_buckets[client_ip] = hits
-        return True
 
 
 def _run_zero_retention_whisper(wav_bytes: bytes, language: str = "en") -> str:
@@ -109,11 +93,6 @@ class FluentFlowHandler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path.split("?", 1)[0] != "/api/transcribe":
             self._send_json(404, {"error": "Not found"})
-            return
-
-        client_ip = self.headers.get("CF-Connecting-IP") or self.client_address[0]
-        if not _check_rate_limit(client_ip):
-            self._send_json(429, {"error": "Too many requests. Please wait a moment."})
             return
 
         try:

@@ -27,6 +27,7 @@ data class UpdateDownloadState(
     val downloading: Boolean = false,
     val bytesRead: Long = 0L,
     val totalBytes: Long = 0L,
+    val completed: Boolean = false,
     val error: String? = null
 ) {
     val fraction: Float
@@ -182,7 +183,14 @@ object AppUpdater {
                     }
                 }
             }
-            onProgress(UpdateDownloadState(downloading = false, bytesRead = readTotal, totalBytes = readTotal))
+            onProgress(
+                UpdateDownloadState(
+                    downloading = false,
+                    bytesRead = readTotal,
+                    totalBytes = readTotal,
+                    completed = true
+                )
+            )
 
             withContext(Dispatchers.Main) {
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", dest)

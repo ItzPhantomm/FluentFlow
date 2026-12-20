@@ -34,7 +34,7 @@ data class AppPrefs(
     val speechEngine: String = "vps",
     val activeWhisperModelId: String = "whisper-base-en-q5",
     val vpsEndpointUrl: String = "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe",
-    val cloudflareWorkerUrl: String = "",
+    val cloudflareWorkerUrl: String = "https://fluentflow-whisper-worker.notforyo5.workers.dev/transcribe",
     val groqApiKey: String = ""
 )
 
@@ -61,7 +61,8 @@ class AppRepository(context: Context) {
         activeWhisperModelId = store.getString("whisper_model_id", "whisper-base-en-q5") ?: "whisper-base-en-q5",
         vpsEndpointUrl = store.getString("vps_endpoint", "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe")
             ?: "https://definitions-money-federation-concentration.trycloudflare.com/api/transcribe",
-        cloudflareWorkerUrl = store.getString("cf_worker_url", "") ?: "",
+        cloudflareWorkerUrl = store.getString("cf_worker_url", "https://fluentflow-whisper-worker.notforyo5.workers.dev/transcribe")
+            ?: "https://fluentflow-whisper-worker.notforyo5.workers.dev/transcribe",
         groqApiKey = store.getString("groq_api_key", "") ?: ""
     )
 

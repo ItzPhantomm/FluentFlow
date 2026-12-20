@@ -265,9 +265,54 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var modelFilter by remember { mutableStateOf("all") }
+    var showVpsEditor by remember { mutableStateOf(false) }
+    var showVpsGuide by remember { mutableStateOf(false) }
     val visibleModels = remember(models, modelFilter) {
         if (modelFilter == "all") models else models.filter { it.category == modelFilter }
     }
+
+    if (showVpsGuide) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showVpsGuide = false },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Host your own VPS Whisper") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "FluentFlow's default server runs with zero retention (audio is wiped from RAM immediately). To migrate to your own server in 3 easy steps:",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "1. Clone the repo & build whisper-cli:\n" +
+                            "git clone https://github.com/ItzPhantomm/FluentFlow\n" +
+                            "Download ggml-small.en-q5_1.bin (182 MB) into /opt/fluentflow-stt/models/",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "2. Start the zero-retention server:\n" +
+                            "python3 site/server.py\n" +
+                            "(Runs on port 8765, caps CPU threads to 3, deletes audio instantly.)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "3. Expose over HTTPS (Cloudflare Tunnel):\n" +
+                            "cloudflared tunnel --url http://127.0.0.1:8765\n" +
+                            "Tap 'Change URL' and paste https://<your-domain>/api/transcribe",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = { showVpsGuide = false }, shape = RoundedCornerShape(99.dp)) {
+                    Text("Got it")
+                }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -424,14 +469,41 @@ fun SettingsScreen(
                 }
             }
             AnimatedVisibility(visible = prefs.speechEngine == "vps") {
-                OutlinedTextField(
-                    value = prefs.vpsEndpointUrl,
-                    onValueChange = { onPrefsChange(prefs.copy(vpsEndpointUrl = it)) },
-                    label = { Text("VPS transcribe endpoint (zero retention)") },
-                    singleLine = true,
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    shape = RoundedCornerShape(14.dp)
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showVpsEditor = !showVpsEditor },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Text(if (showVpsEditor) "Hide URL" else "Change URL")
+                        }
+                        FilledTonalButton(
+                            onClick = { showVpsGuide = true },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(99.dp)
+                        ) {
+                            Text("Guide")
+                        }
+                    }
+                    AnimatedVisibility(visible = showVpsEditor) {
+                        OutlinedTextField(
+                            value = prefs.vpsEndpointUrl,
+                            onValueChange = { onPrefsChange(prefs.copy(vpsEndpointUrl = it)) },
+                            label = { Text("Migrate to your own VPS URL") },
+                            placeholder = { Text("https://your-vps.example.com/api/transcribe") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                    }
+                }
             }
             AnimatedVisibility(visible = prefs.speechEngine == "cloudflare") {
                 OutlinedTextField(

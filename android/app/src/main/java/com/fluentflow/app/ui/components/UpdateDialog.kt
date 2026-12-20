@@ -142,7 +142,8 @@ fun UpdateDialog(
                             ) {
                                 MarkdownChangelog(
                                     markdown = release.changelog,
-                                    codeBg = MaterialTheme.colorScheme.surface,
+                                    codeBg = MaterialTheme.colorScheme.secondaryContainer,
+                                    codeFg = MaterialTheme.colorScheme.onSecondaryContainer,
                                     accentColor = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -176,12 +177,19 @@ fun UpdateDialog(
                 Spacer(Modifier.height(2.dp))
 
                 Button(
-                    onClick = onUpdateNow,
-                    enabled = !downloadState.downloading && release.apkDownloadUrl != null,
+                    onClick = { if (downloadState.completed) onDismiss() else onUpdateNow() },
+                    enabled = !downloadState.downloading && (downloadState.completed || release.apkDownloadUrl != null),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(99.dp)
                 ) {
-                    Text(if (release.apkDownloadUrl != null) "Update App" else "No APK in release")
+                    Text(
+                        when {
+                            downloadState.completed -> "Done"
+                            downloadState.downloading -> "Downloading…"
+                            release.apkDownloadUrl != null -> "Update App"
+                            else -> "No APK in release"
+                        }
+                    )
                 }
 
                 // Balanced secondary row — Dismiss sits comfortably left of the edge.
@@ -219,6 +227,7 @@ fun UpdateDialog(
 private fun MarkdownChangelog(
     markdown: String,
     codeBg: Color,
+    codeFg: Color,
     accentColor: Color
 ) {
     val lines = remember(markdown) { markdown.replace("\r\n", "\n").lines() }
@@ -235,21 +244,21 @@ private fun MarkdownChangelog(
             when {
                 trimmed.startsWith("### ") -> {
                     Text(
-                        text = parseInlineMarkdown(trimmed.removePrefix("### "), codeBg, accentColor),
+                        text = parseInlineMarkdown(trimmed.removePrefix("### "), codeBg, codeFg),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = accentColor
                     )
                 }
                 trimmed.startsWith("## ") -> {
                     Text(
-                        text = parseInlineMarkdown(trimmed.removePrefix("## "), codeBg, accentColor),
+                        text = parseInlineMarkdown(trimmed.removePrefix("## "), codeBg, codeFg),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = textColor
                     )
                 }
                 trimmed.startsWith("# ") -> {
                     Text(
-                        text = parseInlineMarkdown(trimmed.removePrefix("# "), codeBg, accentColor),
+                        text = parseInlineMarkdown(trimmed.removePrefix("# "), codeBg, codeFg),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = textColor
                     )
@@ -259,7 +268,7 @@ private fun MarkdownChangelog(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("•", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = accentColor)
                         Text(
-                            text = parseInlineMarkdown(content, codeBg, accentColor),
+                            text = parseInlineMarkdown(content, codeBg, codeFg),
                             style = MaterialTheme.typography.bodyMedium,
                             color = textColor,
                             modifier = Modifier.weight(1f)
@@ -268,7 +277,7 @@ private fun MarkdownChangelog(
                 }
                 else -> {
                     Text(
-                        text = parseInlineMarkdown(trimmed, codeBg, accentColor),
+                        text = parseInlineMarkdown(trimmed, codeBg, codeFg),
                         style = MaterialTheme.typography.bodyMedium,
                         color = mutedColor
                     )
@@ -281,7 +290,7 @@ private fun MarkdownChangelog(
 private fun parseInlineMarkdown(
     text: String,
     codeBg: Color,
-    accentColor: Color
+    codeFg: Color
 ): AnnotatedString = buildAnnotatedString {
     var i = 0
     while (i < text.length) {
@@ -305,7 +314,8 @@ private fun parseInlineMarkdown(
                         SpanStyle(
                             fontFamily = FontFamily.Monospace,
                             background = codeBg,
-                            color = accentColor
+                            color = codeFg,
+                            fontWeight = FontWeight.Medium
                         )
                     )
                     append(" ${text.substring(i + 1, end)} ")
