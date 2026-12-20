@@ -195,10 +195,30 @@ fun FlowScreen(
         else -> "Auto"
     }
 
+    val isHeroScreen = messages.isEmpty() && !liveVoiceMode
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                if (isHeroScreen || liveVoiceMode) {
+                    Brush.verticalGradient(
+                        0.0f to Color(0xFF000000),
+                        0.58f to Color(0xFF000000),
+                        0.78f to Color(0xFF04142E),
+                        0.92f to Color(0xFF0B3B82),
+                        1.0f to Color(0xFF1A5FB4)
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.background)
+                    )
+                }
+            )
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = if (compactMode) 8.dp else 14.dp)
+            .padding(horizontal = 18.dp, vertical = if (compactMode) 8.dp else 14.dp)
     ) {
         // Header (clean, minimal, uncluttered)
         Row(
@@ -320,47 +340,34 @@ fun FlowScreen(
                         listening = listening,
                         thinking = thinking,
                         amplitude = amplitude,
-                        size = if (compactMode) 84.dp else 112.dp
+                        size = if (compactMode) 136.dp else 172.dp
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(26.dp))
                     Text(
                         when {
-                            listening -> partialTranscript.ifBlank { "Listening…" }
+                            listening -> "Listening…"
                             thinking -> "Thinking…"
-                            else -> "How can I help?"
+                            else -> "Hello Flow"
                         },
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Instant offline device actions + AI tool-calling.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFF9AA3B2),
                         textAlign = TextAlign.Center
                     )
-                    Spacer(Modifier.height(20.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                    ) {
-                        listOf(
-                            "Turn on flashlight",
-                            "Set a timer for 5 minutes",
-                            "What do you remember?",
-                            "Open Termux",
-                            "Give me a git undo command"
-                        ).forEach { prompt ->
-                            FilterChip(
-                                selected = false,
-                                onClick = { onSubmitText(prompt, attachScreen) },
-                                label = { Text(prompt) }
-                            )
-                        }
-                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        when {
+                            listening && partialTranscript.isNotBlank() -> partialTranscript
+                            thinking -> "Working on it…"
+                            else -> "How can I help\nyou today?"
+                        },
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.5).sp,
+                            lineHeight = 34.sp
+                        ),
+                        color = Color.White,
+                        textAlign = TextAlign.Center
+                    )
                 }
             } else {
                 LazyColumn(
@@ -397,94 +404,88 @@ fun FlowScreen(
             }
         }
 
-        // Bottom composer (clean pill input + optional screen context chip + mic button)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = attachScreen,
-                    onClick = { attachScreen = !attachScreen },
-                    leadingIcon = {
-                        Icon(Icons.Rounded.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
-                    },
-                    label = { Text(if (attachScreen) "Screen attached" else "Read screen") }
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text("Ask Flow or run a command…") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(99.dp),
-                    modifier = Modifier.weight(1f),
-                    trailingIcon = {
-                        if (input.isNotBlank()) {
-                            IconButton(onClick = {
-                                val text = input.trim()
-                                input = ""
-                                onSubmitText(text, attachScreen)
-                                attachScreen = false
-                            }) {
-                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
-                            }
-                        }
-                    }
-                )
-                val micColor by animateColorAsState(
-                    targetValue = if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    animationSpec = tween(220),
-                    label = "micColor"
-                )
-                val micScale by animateFloatAsState(
-                    targetValue = if (listening) 1.06f + (amplitude * 0.14f) else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                    label = "micScale"
-                )
-                Box(contentAlignment = Alignment.Center) {
-                    if (listening) {
-                        val pulseInf = rememberInfiniteTransition(label = "micPulse")
-                        val ringScale by pulseInf.animateFloat(
-                            initialValue = 1f,
-                            targetValue = 1.42f,
-                            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Restart),
-                            label = "ringScale"
+        // Frosted glass "Ask anything…" pill bar matching reference screenshot 1:1
+        if (!liveVoiceMode) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .clip(RoundedCornerShape(31.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0x403B6EB5),
+                            0.55f to Color(0x554E80C8),
+                            1.0f to Color(0x99A5C8F5)
                         )
-                        val ringAlpha by pulseInf.animateFloat(
-                            initialValue = 0.45f,
-                            targetValue = 0f,
-                            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Restart),
-                            label = "ringAlpha"
+                    )
+                    .padding(1.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color(0x521C3E73),
+                            0.65f to Color(0x663B6BA8),
+                            1.0f to Color(0x888AB8EB)
+                        )
+                    )
+                    .padding(start = 22.dp, end = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    androidx.compose.foundation.text.BasicTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                        decorationBox = { inner ->
+                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                                if (input.isEmpty()) {
+                                    Text(
+                                        "Ask anything…",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = Color(0xFFDCE8F8).copy(alpha = 0.78f)
+                                    )
+                                }
+                                inner()
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (input.isNotBlank()) {
+                        IconButton(onClick = {
+                            val text = input.trim()
+                            input = ""
+                            onSubmitText(text, attachScreen)
+                            attachScreen = false
+                        }) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.White)
+                        }
+                    } else {
+                        val micScale by animateFloatAsState(
+                            targetValue = if (listening) 1.12f + (amplitude * 0.14f) else 1f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                            label = "waveScale"
                         )
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
-                                .scale(ringScale)
+                                .size(44.dp)
+                                .scale(micScale)
                                 .clip(CircleShape)
-                                .background(micColor.copy(alpha = ringAlpha))
-                        )
-                    }
-                    FilledIconButton(
-                        onClick = onToggleMic,
-                        modifier = Modifier.size(52.dp).scale(micScale),
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = micColor)
-                    ) {
-                        Icon(
-                            if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                            contentDescription = if (listening) "Stop" else "Speak",
-                            tint = Color.White
-                        )
+                                .clickable { onToggleMic() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            FiveBarWaveGlyph(active = listening, amplitude = amplitude)
+                        }
                     }
                 }
             }
+            Spacer(Modifier.height(6.dp))
         }
+    }
     }
 }
 
@@ -570,46 +571,51 @@ private fun FlowMessageBubble(
             Card(
                 shape = RoundedCornerShape(20.dp, 20.dp, 20.dp, 6.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.widthIn(max = 320.dp)
+                modifier = Modifier.widthIn(max = 324.dp)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (msg.badge.isNotBlank()) {
-                            Text(
-                                msg.badge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        if (msg.reasoning.isNotBlank() || msg.thinkingMs > 0L) {
-                            val sec = if (msg.thinkingMs >= 1000L) String.format("%.1fs", msg.thinkingMs / 1000f) else "${msg.thinkingMs}ms"
-                            Text(
-                                text = (if (showThought) "▾ " else "▸ ") + (if (msg.reasoning.isNotBlank()) "Thought process · $sec" else "Thought · $sec"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(99.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                    .clickable(enabled = msg.reasoning.isNotBlank()) { showThought = !showThought }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (msg.badge.isNotBlank()) {
+                        Text(
+                            msg.badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
-                    AnimatedVisibility(visible = showThought && msg.reasoning.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
+                    if (msg.reasoning.isNotBlank()) {
+                        val sec = if (msg.thinkingMs >= 1000L) String.format("%.1fs", msg.thinkingMs / 1000f) else "${msg.thinkingMs}ms"
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                         ) {
-                            Text(
-                                text = msg.reasoning,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(10.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showThought = !showThought }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Reasoning" + if (msg.thinkingMs > 0L) " · $sec" else "",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (showThought) "Hide" else "Show",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            AnimatedVisibility(visible = showThought) {
+                                Text(
+                                    text = msg.reasoning,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                                )
+                            }
                         }
                     }
                     FlowMarkdownText(msg.text)
@@ -626,51 +632,122 @@ private fun FlowOrb(
     amplitude: Float,
     size: Dp
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-    val infinite = rememberInfiniteTransition(label = "flow-orb")
-    val pulse by infinite.animateFloat(
-        initialValue = 0.90f,
-        targetValue = if (listening || thinking) 1.08f else 1.02f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(if (thinking) 650 else 1500, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse"
-    )
-    val sweepAngle by infinite.animateFloat(
+    val infinite = rememberInfiniteTransition(label = "flow-energy-orb")
+    val rot by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
-        label = "sweep"
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (thinking) 3200 else 7500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "rot"
     )
-    val dynamicScale = if (listening) pulse + (amplitude * 0.16f) else pulse
+    val breathe by infinite.animateFloat(
+        initialValue = 0.96f,
+        targetValue = if (listening) 1.06f else 1.02f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (listening) 700 else 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "breathe"
+    )
+    val scale = if (listening) breathe + (amplitude * 0.12f) else breathe
 
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val r = (this.size.minDimension / 2f)
+        Canvas(modifier = Modifier.fillMaxSize().scale(scale.coerceIn(0.9f, 1.12f))) {
+            val w = this.size.width
+            val h = this.size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val r = minOf(w, h) * 0.44f
+
+            // Subtle ambient outer cobalt glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(primary.copy(alpha = 0.36f), tertiary.copy(alpha = 0.14f), Color.Transparent)
+                    0.0f to Color(0x00000000),
+                    0.72f to Color(0x281B6EF3),
+                    0.95f to Color(0x1600B4D8),
+                    1.0f to Color.Transparent
                 ),
-                radius = r * dynamicScale.coerceAtMost(1.04f)
+                radius = r * 1.25f
             )
+
+            // Hollow obsidian interior sphere
             drawCircle(
-                brush = Brush.linearGradient(colors = listOf(primary, tertiary)),
-                radius = r * 0.56f * dynamicScale.coerceIn(0.84f, 1.0f)
+                brush = Brush.radialGradient(
+                    0.0f to Color(0xFF000207),
+                    0.82f to Color(0xFF020B1C),
+                    1.0f to Color(0xFF0D2D66)
+                ),
+                radius = r
             )
-            if (thinking || listening) {
+
+            // Silky layered crescent ribbons (1:1 match to reference orb geometry)
+            val layers = listOf(
+                Triple(0f, 1.0f, 0.85f),
+                Triple(115f, 0.93f, 0.55f),
+                Triple(230f, 0.96f, 0.72f),
+                Triple(300f, 0.88f, 0.38f)
+            )
+            layers.forEachIndexed { idx, (phaseOffset, radiusMul, alphaMul) ->
+                val start = rot * (if (idx % 2 == 0) 1f else -0.7f) + phaseOffset
+                val sw = (if (idx == 0) r * 0.095f else r * 0.05f).coerceAtLeast(2.5f)
+                val arcR = r * radiusMul
                 drawArc(
-                    brush = Brush.sweepGradient(listOf(Color.Transparent, tertiary, Color.White.copy(alpha = 0.9f), primary)),
-                    startAngle = sweepAngle,
-                    sweepAngle = if (thinking) 130f else 90f,
+                    brush = Brush.sweepGradient(
+                        0.0f to Color.Transparent,
+                        0.28f to Color(0xFF1B4F9C).copy(alpha = alphaMul),
+                        0.55f to Color(0xFF38BDF8).copy(alpha = alphaMul),
+                        0.68f to Color(0xFFE0F2FE).copy(alpha = alphaMul * 0.95f),
+                        0.82f to Color(0xFF2563EB).copy(alpha = alphaMul * 0.7f),
+                        1.0f to Color.Transparent
+                    ),
+                    startAngle = start,
+                    sweepAngle = 210f,
                     useCenter = false,
-                    style = Stroke(width = (r * 0.08f).coerceAtLeast(3f), cap = StrokeCap.Round)
+                    topLeft = androidx.compose.ui.geometry.Offset(cx - arcR, cy - arcR),
+                    size = androidx.compose.ui.geometry.Size(arcR * 2f, arcR * 2f),
+                    style = Stroke(width = sw, cap = StrokeCap.Round)
                 )
             }
+
+            // Crisp delicate outer glass rim
             drawCircle(
-                color = Color.White.copy(alpha = 0.24f),
-                radius = r * 0.22f
+                color = Color(0x557DD3FC),
+                radius = r,
+                style = Stroke(width = 1.6f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FiveBarWaveGlyph(active: Boolean, amplitude: Float) {
+    val heights = listOf(0.32f, 0.62f, 1.0f, 0.62f, 0.32f)
+    val inf = rememberInfiniteTransition(label = "fiveBar")
+    val p by inf.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.283f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+        label = "p"
+    )
+    Canvas(modifier = Modifier.size(22.dp)) {
+        val w = size.width
+        val h = size.height
+        val barW = w / 9f
+        val cy = h / 2f
+        heights.forEachIndexed { idx, base ->
+            val anim = if (active) {
+                val wave = (kotlin.math.sin(p + idx * 1.1f) * 0.35f + 0.65f)
+                (base * (0.55f + amplitude * 0.6f) * wave).coerceIn(0.22f, 1f)
+            } else base
+            val bh = h * anim
+            val x = idx * (barW * 2f)
+            drawRoundRect(
+                color = Color.White,
+                topLeft = androidx.compose.ui.geometry.Offset(x, cy - bh / 2f),
+                size = androidx.compose.ui.geometry.Size(barW, bh),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f)
             )
         }
     }
