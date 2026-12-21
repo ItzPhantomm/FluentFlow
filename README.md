@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ItzPhantomm/FluentFlow/releases/latest"><strong>Download Latest APK (v3.6.0)</strong></a> ·
+  <a href="https://github.com/ItzPhantomm/FluentFlow/releases/latest"><strong>Download Latest APK (v3.7.1)</strong></a> ·
   <a href="./ARCHITECTURE.md">Architecture Deep-Dive</a> ·
   <a href="./llms.txt">AI / LLM Audit Index (llms.txt)</a>
 </p>

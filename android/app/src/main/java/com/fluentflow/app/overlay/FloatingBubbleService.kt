@@ -78,29 +78,45 @@ class FloatingBubbleService : Service() {
         installer = ModelInstaller(this)
         isRunning = true
 
-        val onPartialCb: (String) -> Unit = { updateBubbleState(BubbleState.LISTENING) }
-        val onFinalCb: (String) -> Unit = { raw -> handleDictationComplete(raw) }
-        val onAmpCb: (Float) -> Unit = { amp -> waveView?.setAmplitude(amp) }
+        val onPartialCb: (String) -> Unit = { text ->
+            handler.post {
+                if (listening && !text.startsWith("Transcribing", ignoreCase = true)) {
+                    updateBubbleState(BubbleState.LISTENING)
+                }
+            }
+        }
+        val onFinalCb: (String) -> Unit = { raw ->
+            handler.post { handleDictationComplete(raw) }
+        }
+        val onAmpCb: (Float) -> Unit = { amp ->
+            handler.post { waveView?.pushAmplitude(amp) }
+        }
         val onStateCb: (Boolean) -> Unit = { active ->
-            listening = active
-            if (active) {
-                updateBubbleState(BubbleState.LISTENING)
-            } else if (currentState == BubbleState.LISTENING) {
-                updateBubbleState(BubbleState.POLISHING)
+            handler.post {
+                listening = active
+                if (active) {
+                    updateBubbleState(BubbleState.LISTENING)
+                } else if (currentState == BubbleState.LISTENING) {
+                    updateBubbleState(BubbleState.POLISHING)
+                }
             }
         }
         val onErrCb: (String) -> Unit = { err ->
-            updateBubbleState(BubbleState.IDLE)
-            Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
-        }
-        val onCloudErrCb: (String) -> Unit = { err ->
-            val prefs = repo.loadPrefs()
-            if (prefs.autoFallbackEngine && !err.contains("No speech", ignoreCase = true)) {
-                Toast.makeText(this, "Fallback active ($err)", Toast.LENGTH_SHORT).show()
-                startLocalFallback(prefs)
-            } else {
+            handler.post {
                 updateBubbleState(BubbleState.IDLE)
                 Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+            }
+        }
+        val onCloudErrCb: (String) -> Unit = { err ->
+            handler.post {
+                val prefs = repo.loadPrefs()
+                if (prefs.autoFallbackEngine && !err.contains("No speech", ignoreCase = true)) {
+                    Toast.makeText(this, "Fallback active ($err)", Toast.LENGTH_SHORT).show()
+                    startLocalFallback(prefs)
+                } else {
+                    updateBubbleState(BubbleState.IDLE)
+                    Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
@@ -233,6 +249,7 @@ class FloatingBubbleService : Service() {
             handler.postDelayed({ updateBubbleState(BubbleState.IDLE) }, 750)
         } else {
             updateBubbleState(BubbleState.IDLE)
+            Toast.makeText(this, "No speech detected.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -465,11 +482,11 @@ class FloatingBubbleService : Service() {
                 spinner.setActive(false)
                 spinner.visibility = View.GONE
                 wave.visibility = View.VISIBLE
-                wave.setColor(Color.parseColor("#1B6EF3"))
+                wave.setColor(Color.parseColor("#E11D48"))
                 wave.setActive(true)
                 animatePillWidth(dp(106))
                 view.animate().alpha(1f).setDuration(150).start()
-                view.background = pillBg(Color.parseColor("#F50F172A"), Color.parseColor("#FF00B4D8"), dp(1.8f))
+                view.background = pillBg(Color.parseColor("#F5FFF1F2"), Color.parseColor("#E11D48"), dp(2f))
             }
             BubbleState.POLISHING -> {
                 wave.setActive(false)
@@ -478,7 +495,7 @@ class FloatingBubbleService : Service() {
                 spinner.setActive(true)
                 animatePillWidth(dp(74))
                 view.animate().alpha(1f).setDuration(120).start()
-                view.background = pillBg(Color.parseColor("#F50F172A"), Color.parseColor("#FF1B6EF3"), dp(1.8f))
+                view.background = pillBg(Color.parseColor("#F5EFF6FF"), Color.parseColor("#1B6EF3"), dp(2f))
             }
             BubbleState.DONE -> {
                 wave.setActive(false)
@@ -546,12 +563,12 @@ class FloatingBubbleService : Service() {
 
     private class MiniSpinnerView(context: Context) : View(context) {
         private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#331B6EF3")
+            color = Color.parseColor("#2A1B6EF3")
             style = Paint.Style.STROKE
             strokeWidth = context.resources.displayMetrics.density * 2.2f
         }
         private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#38BDF8")
+            color = Color.parseColor("#1B6EF3")
             style = Paint.Style.STROKE
             strokeWidth = context.resources.displayMetrics.density * 2.2f
             strokeCap = Paint.Cap.ROUND
@@ -589,24 +606,30 @@ class FloatingBubbleService : Service() {
         }
     }
 
+    /** Real rolling 5-bar voice equalizer — calm dots when silent, waves left-to-right on speech. */
     private class MiniWaveView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#38BDF8")
+            color = Color.parseColor("#E11D48")
             style = Paint.Style.FILL
         }
         private val rect = RectF()
-        private var targetAmp = 0.08f
-        private var currentAmp = 0.08f
+        private val history = FloatArray(5) { 0.16f }
+        private val smoothed = FloatArray(5) { 0.16f }
+        private var lastPushMs = 0L
         private var active = false
-        private var phase = 0.0
 
         private val ticker = object : Runnable {
             override fun run() {
                 if (!active) return
-                phase += 0.36
-                currentAmp += (targetAmp - currentAmp) * 0.34f
-                // Slowly decay toward quiet baseline if no new speech arrives
-                targetAmp *= 0.90f
+                val now = System.currentTimeMillis()
+                // Smoothly decay bars toward quiet baseline during silence
+                if (now - lastPushMs > 180L) {
+                    for (i in 0 until 4) history[i] = history[i + 1]
+                    history[4] = (history[4] * 0.72f).coerceAtLeast(0.14f)
+                }
+                for (i in 0 until 5) {
+                    smoothed[i] += (history[i] - smoothed[i]) * 0.42f
+                }
                 invalidate()
                 postDelayed(this, 24L)
             }
@@ -617,9 +640,11 @@ class FloatingBubbleService : Service() {
             invalidate()
         }
 
-        fun setAmplitude(amp: Float) {
-            // Sharp voice-reactive response: quiet stays low, speech jumps dynamically
-            targetAmp = amp.coerceIn(0.06f, 1f)
+        fun pushAmplitude(amp: Float) {
+            lastPushMs = System.currentTimeMillis()
+            val boosted = (amp * 1.45f).coerceIn(0.14f, 1f)
+            for (i in 0 until 4) history[i] = history[i + 1]
+            history[4] = boosted
         }
 
         fun setActive(enabled: Boolean) {
@@ -627,8 +652,11 @@ class FloatingBubbleService : Service() {
             active = enabled
             removeCallbacks(ticker)
             if (enabled) {
-                currentAmp = 0.12f
-                targetAmp = 0.12f
+                for (i in 0 until 5) {
+                    history[i] = 0.16f
+                    smoothed[i] = 0.16f
+                }
+                lastPushMs = System.currentTimeMillis()
                 post(ticker)
             }
         }
@@ -647,14 +675,7 @@ class FloatingBubbleService : Service() {
             val barW = w / (count * 2f - 1f)
             val centerY = h / 2f
             for (i in 0 until count) {
-                val waveFactor = (sin(phase + i * 1.15).toFloat() * 0.42f + 0.58f)
-                val envelope = when (i) {
-                    0, 4 -> 0.58f
-                    1, 3 -> 0.88f
-                    else -> 1f
-                }
-                val liveLevel = currentAmp.coerceIn(0.08f, 1f)
-                val barH = (h * liveLevel * waveFactor * envelope).coerceIn(barW * 1.05f, h * 0.96f)
+                val barH = (h * smoothed[i]).coerceIn(barW * 1.15f, h * 0.96f)
                 val left = i * barW * 2f
                 rect.set(left, centerY - barH / 2f, left + barW, centerY + barH / 2f)
                 canvas.drawRoundRect(rect, barW / 2f, barW / 2f, paint)

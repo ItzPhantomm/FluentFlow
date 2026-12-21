@@ -86,6 +86,8 @@ class SpeechController(
         cancelInternal()
         if (combined.isNotBlank()) {
             onFinal(combined)
+        } else {
+            onError("No speech detected.")
         }
     }
 

@@ -141,7 +141,10 @@ class CloudWhisperController(
                 }
             }
 
-            if (totalSamples < 3_200) return@thread
+            if (totalSamples < 3_200) {
+                mainHandler.post { onError("No speech detected.") }
+                return@thread
+            }
 
             val wavBytes = wrapPcm16AsWav(pcmOut.toByteArray(), sampleRate, 1)
             mainHandler.post { onPartial("Transcribing via $label…") }

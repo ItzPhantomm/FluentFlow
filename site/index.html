@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentFlow — AI Voice Dictation &amp; Flow Assistant for Android</title>
-  <meta name="description" content="Download FluentFlow v3.5.0 APK: crisp Google-Assistant-inspired Hey Flow bottom deck with sweeping Cobalt/Cyan edge light beam, selectable Reasoning Effort + collapsible Thought Process viewer, full Markdown rendering in Flow chat, and 7 new Android tools." />
+  <meta name="description" content="Download FluentFlow v3.7.1 APK: restores original Rose Red/Cobalt/Green pill colors, adds rolling 5-bar voice-reactive waveform, main-thread STT callback safety, reliable 1.2s clipboard restore paste timing, and fixes silent pill spinner stalls." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
     :root { --bg:#050811; --surface:#0c1324; --surface-alt:#152038; --text:#f8fafc; --muted:#9fb0c9; --primary:#1b6ef3; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.5); }
@@ -45,7 +45,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v3.7.0 · Stability &amp; Wave</span>
+      <span class="badge">v3.7.1 · Pill Fix &amp; Live Wave</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -56,10 +56,10 @@
           </g>
         </svg>
       </div>
-      <h1>Reliable injection.<br/>Alive on every word.</h1>
-      <p class="lead">Fixes ChatGPT/Compose auto-insert, detects silently-killed Accessibility services + 1-tap Battery Optimization exemption, respects Auto-Copy OFF, stops pill/wake interference with other STT apps, and adds a live speech waveform + minimal transcribing spinner.</p>
+      <h1>Original pill.<br/>Live wave. Reliable paste.</h1>
+      <p class="lead">Restores the frosted Rose Red, Cobalt, and Green pill colors, adds a rolling 5-bar waveform that reacts directly to your voice, guarantees main-thread STT callbacks, fixes silent spinner stalls, and gives Accessibility paste 1.2s before restoring your clipboard.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v3.7.0.apk" download="FluentFlow-v3.7.0.apk">
+        <a class="cta" href="/FluentFlow-v3.7.1.apk" download="FluentFlow-v3.7.1.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download APK (40.2 MB)
         </a>
@@ -70,24 +70,23 @@
       </div>
     </section>
     <section class="section">
-      <h2>What's fixed in v3.7.0</h2>
+      <h2>What's fixed in v3.7.1</h2>
       <ul class="notes">
-        <li><strong>Accessibility Auto-Stop Protection:</strong> Detects Android's "ON in Settings, silently killed" glitch (shows <strong>Accessibility Stopped — Fix</strong>), properly tracks <code>onUnbind()</code>, and adds a <strong>Disable Battery Optimization</strong> button so Android/HyperOS/OneUI stops killing it.</li>
-        <li><strong>ChatGPT / Compose / React Native Auto-Insert:</strong> Scans real app windows (ignoring overlay/IME windows), broadens editable detection (<code>ACTION_SET_TEXT</code>), focuses before retry, and strips <code>Message ChatGPT</code> / <code>Ask anything</code> hints. For Termux (custom Canvas), tries explicit <code>TerminalView</code> paste and reminds you to use <strong>FluentFlow Voice</strong> keyboard for 100% direct typing.</li>
-        <li><strong>Respects Auto-Copy OFF:</strong> Pill never overwrites your clipboard when <strong>Auto-copy</strong> is disabled (even when falling back to <code>ACTION_PASTE</code>, it snapshots and restores your previous clipboard!).</li>
-        <li><strong>Live Speech Waveform + Minimal Spinner:</strong> Pill bars react sharply up/down strictly to speech RMS, then switch cleanly to a minimal circling Cobalt/Cyan spinner while transcribing.</li>
-        <li><strong>Stops Fighting Other Voice-to-Speech Apps:</strong> Accessibility ignores IME/voice-input windows, and <code>FlowWakeService</code> backs off calmly when another app owns the microphone.</li>
+        <li><strong>Original Pill Colors Restored:</strong> Frosted light pill with <strong>Rose Red (#E11D48)</strong> while listening, <strong>Cobalt (#1B6EF3)</strong> while transcribing/polishing, and <strong>Green (#16A34A)</strong> when done — no dark blue fill.</li>
+        <li><strong>Rolling 5-Bar Voice-Reactive Waveform:</strong> Calm dots while silent, rolling left-to-right equalizer driven directly by real-time mic amplitude when you speak, switching cleanly to the Cobalt spinner during transcription (no longer interrupted by status text callbacks).</li>
+        <li><strong>Reliable Copy &amp; Paste Timing:</strong> Prioritizes <code>rootInActiveWindow</code> first, focuses &amp; clicks editable nodes before retrying <code>ACTION_SET_TEXT</code>, and waits <strong>1.2s</strong> before restoring your clipboard when <strong>Auto-copy</strong> is off so target apps actually consume the paste.</li>
+        <li><strong>Main-Thread Safety &amp; No Stuck Spinners:</strong> Guarantees all pill STT callbacks run on the main thread and surfaces <em>"No speech detected."</em> cleanly across local, Whisper, and cloud engines instead of failing silently or spinning forever.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: a29196a48895328fe66a7779c9c700c6046c8a9dcee97c03d534eeb50ce0920f</span>
+        <span id="sha">SHA-256: a900a4fb55320bf0c0ddf5047a98c265b3a8cdc7c78806f6181dbf66e39da998</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.7.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.7.1</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("a29196a48895328fe66a7779c9c700c6046c8a9dcee97c03d534eeb50ce0920f").then(() => {
+      navigator.clipboard.writeText("a900a4fb55320bf0c0ddf5047a98c265b3a8cdc7c78806f6181dbf66e39da998").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

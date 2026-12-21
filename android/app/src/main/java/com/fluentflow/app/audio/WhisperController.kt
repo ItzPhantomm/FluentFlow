@@ -143,6 +143,7 @@ class WhisperController(
             }
 
             if (allSamples.size < 3_200) {
+                mainHandler.post { onError("No speech detected.") }
                 return@thread
             }
 

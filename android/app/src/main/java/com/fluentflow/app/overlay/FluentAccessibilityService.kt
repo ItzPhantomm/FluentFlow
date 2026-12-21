@@ -75,26 +75,25 @@ class FluentAccessibilityService : AccessibilityService() {
     /** Returns roots for real app windows (skipping our own overlay, IMEs & system bars), top layer first. */
     private fun candidateWindowRoots(): List<AccessibilityNodeInfo> {
         val roots = mutableListOf<AccessibilityNodeInfo>()
+        // Always try rootInActiveWindow first — it's the most accurate node tree for typing.
+        val active = rootInActiveWindow
+        if (active != null) {
+            val pkg = active.packageName?.toString().orEmpty()
+            if (pkg != packageName && !isIgnoredSystemOrVoicePkg(pkg)) {
+                roots.add(active)
+            }
+        }
         runCatching {
             val winList = windows
-                ?.filter { w ->
-                    w.type == AccessibilityWindowInfo.TYPE_APPLICATION
-                }
-                ?.sortedByDescending { it.layer }
+                ?.filter { w -> w.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                ?.sortedByDescending { if (it.isActive || it.isFocused) 1000 + it.layer else it.layer }
                 .orEmpty()
             for (w in winList) {
                 val r = w.root ?: continue
                 val pkg = r.packageName?.toString().orEmpty()
-                if (pkg != packageName && !isIgnoredSystemOrVoicePkg(pkg)) {
+                if (pkg != packageName && !isIgnoredSystemOrVoicePkg(pkg) && roots.none { it == r }) {
                     roots.add(r)
                 }
-            }
-        }
-        val active = rootInActiveWindow
-        if (active != null) {
-            val pkg = active.packageName?.toString().orEmpty()
-            if (pkg != packageName && roots.none { it == active }) {
-                roots.add(0, active)
             }
         }
         return roots
@@ -185,12 +184,13 @@ class FluentAccessibilityService : AccessibilityService() {
         val pasted = runCatching { node.performAction(AccessibilityNodeInfo.ACTION_PASTE) }.getOrDefault(false)
 
         if (!allowClipboardCopy) {
+            // Wait long enough for the target app to actually consume the pasted text before restoring clipboard.
             handler.postDelayed({
                 runCatching {
                     if (previousClip != null) cm.setPrimaryClip(previousClip)
                     else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) cm.clearPrimaryClip()
                 }
-            }, 260L)
+            }, 1_200L)
         }
         return pasted
     }
@@ -263,17 +263,19 @@ class FluentAccessibilityService : AccessibilityService() {
         // 2. Normal apps (WhatsApp, Discord, Gmail, ChatGPT, Compose, WebView)
         val target = findEditableFocus()
         if (target != null) {
-            if (setTextOnNode(target, text)) {
+            val targetSupportsSetText = target.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT } || target.isEditable
+            if (targetSupportsSetText && setTextOnNode(target, text)) {
                 if (allowClipboardCopy) cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))
                 return InjectResult.INSERTED
             }
             // Retry after explicitly requesting focus (fixes Compose / ChatGPT inputs)
             target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             if (setTextOnNode(target, text)) {
                 if (allowClipboardCopy) cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))
                 return InjectResult.INSERTED
             }
-            // Fallback to ACTION_PASTE (restores clipboard if autoCopy is OFF)
+            // Fallback to ACTION_PASTE (restores clipboard after 1.2s if autoCopy is OFF)
             if (pasteWithClipboardPolicy(target, text, allowClipboardCopy)) {
                 return InjectResult.PASTED
             }
