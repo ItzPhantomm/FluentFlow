@@ -217,7 +217,7 @@ class SpeechController(
             override fun onRmsChanged(rmsdB: Float) {
                 if (!sessionActive || id != activeSessionId) return
                 // Pure visual meter ONLY — never resets pause timer.
-                val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                val norm = ((rmsdB + 2f) / 10f).coerceIn(0f, 1f)
                 onAmplitude(norm)
             }
 

@@ -121,7 +121,11 @@ class FlowWakeService : Service() {
                         updatePopup("Hello Flow", "Didn't catch that.")
                         handler.postDelayed({ dismissAssistantPopup() }, 1_800L)
                     }
-                    scheduleListen(850L)
+                    // Back off longer when another voice-to-speech app owns the microphone.
+                    val micBusy = error == SpeechRecognizer.ERROR_AUDIO ||
+                        error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                        error == SpeechRecognizer.ERROR_CLIENT
+                    scheduleListen(if (micBusy) 5_000L else 950L)
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
                     val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()

@@ -450,11 +450,21 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (accessibilityEnabled) {
+                        val stuckOff = com.fluentflow.app.overlay.FluentAccessibilityService.isStuckOff(context)
+                        if (stuckOff) {
+                            Button(
+                                onClick = onOpenAccessibilitySettings,
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error
+                                )
+                            ) {
+                                Text("Accessibility Stopped — Fix")
+                            }
+                        } else if (accessibilityEnabled) {
                             FilledTonalButton(onClick = onOpenAccessibilitySettings) {
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.size(4.dp))
-                                Text("Accessibility On")
+                                Text("Accessibility Live")
                             }
                         } else {
                             Button(onClick = onOpenAccessibilitySettings) {
@@ -472,6 +482,26 @@ fun SettingsScreen(
                                 Text("Allow Overlay")
                             }
                         }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+                                if (!pm.isIgnoringBatteryOptimizations(context.packageName)) {
+                                    context.startActivity(
+                                        Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                            data = Uri.parse("package:${context.packageName}")
+                                        }
+                                    )
+                                } else {
+                                    context.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(99.dp)
+                    ) {
+                        Text("Disable Battery Optimization (stops Accessibility turning off)")
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -493,6 +523,20 @@ fun SettingsScreen(
                         Switch(
                             checked = prefs.autoInjectText,
                             onCheckedChange = { onPrefsChange(prefs.copy(autoInjectText = it)) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Dim pill outside text fields", style = MaterialTheme.typography.bodyLarge)
+                            Text("Ignores other voice-to-speech dialogs & keyboards.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.autoShowBubbleInInputs,
+                            onCheckedChange = { onPrefsChange(prefs.copy(autoShowBubbleInInputs = it)) }
                         )
                     }
                     OutlinedButton(

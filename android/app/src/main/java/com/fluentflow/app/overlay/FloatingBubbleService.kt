@@ -61,6 +61,7 @@ class FloatingBubbleService : Service() {
     private var rootPill: FrameLayout? = null
     private var iconView: ImageView? = null
     private var waveView: MiniWaveView? = null
+    private var spinnerView: MiniSpinnerView? = null
     private var params: WindowManager.LayoutParams? = null
     private var widthAnim: ValueAnimator? = null
     private var snapAnim: ValueAnimator? = null
@@ -116,7 +117,7 @@ class FloatingBubbleService : Service() {
                 val view = rootPill ?: return@post
                 if (prefs.autoShowBubbleInInputs && !listening && currentState == BubbleState.IDLE) {
                     view.animate()
-                        .alpha(if (inField) 0.92f else 0.50f)
+                        .alpha(if (inField) 0.90f else 0.38f)
                         .setDuration(200)
                         .start()
                 }
@@ -164,9 +165,16 @@ class FloatingBubbleService : Service() {
         val polished = out.polishedText
 
         if (polished.isNotBlank()) {
-            val result = if (prefs.autoInjectText) {
-                FluentAccessibilityService.instance?.injectText(polished) ?: InjectResult.COPIED_ONLY
-            } else InjectResult.COPIED_ONLY
+            val svc = FluentAccessibilityService.instance
+            val result = when {
+                prefs.autoInjectText && svc != null -> svc.injectText(polished, allowClipboardCopy = prefs.autoCopy)
+                prefs.autoCopy -> {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", polished))
+                    InjectResult.COPIED_ONLY
+                }
+                else -> InjectResult.SAVED_NO_COPY
+            }
 
             when (result) {
                 InjectResult.INSERTED, InjectResult.PASTED -> Unit
@@ -180,14 +188,30 @@ class FloatingBubbleService : Service() {
                 InjectResult.COPIED_ONLY_TERMUX -> {
                     Toast.makeText(
                         this,
-                        "Copied — Termux blocks auto-type. Tap Paste on Termux bar.",
-                        Toast.LENGTH_SHORT
+                        "Copied — Termux blocks Accessibility typing. Tap Paste or use FluentFlow Voice keyboard.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                InjectResult.SAVED_NO_COPY -> {
+                    Toast.makeText(
+                        this,
+                        if (svc == null && FluentAccessibilityService.isEnabledInSettings(this)) {
+                            "Accessibility stopped by Android — re-enable in Settings (saved in History)"
+                        } else if (targetPkg == FluentAccessibilityService.TERMUX_PKG) {
+                            "Termux blocks Accessibility typing — use FluentFlow Voice keyboard (saved in History)"
+                        } else {
+                            "Auto-copy off — text saved in History"
+                        },
+                        Toast.LENGTH_LONG
                     ).show()
                 }
                 InjectResult.COPIED_ONLY -> {
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", polished))
-                    Toast.makeText(this, "Copied text (enable Accessibility to auto-insert)", Toast.LENGTH_SHORT).show()
+                    val msg = if (svc == null && FluentAccessibilityService.isEnabledInSettings(this)) {
+                        "Copied — Accessibility was stopped by Android. Re-enable in Settings."
+                    } else {
+                        "Copied text (enable Accessibility to auto-insert)"
+                    }
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                 }
             }
 
@@ -236,8 +260,17 @@ class FloatingBubbleService : Service() {
             visibility = View.GONE
         }
 
+        val spinner = MiniSpinnerView(this).apply {
+            val s = dp(20)
+            layoutParams = LinearLayout.LayoutParams(s, s).apply {
+                marginStart = dp(8)
+            }
+            visibility = View.GONE
+        }
+
         row.addView(icon)
         row.addView(wave)
+        row.addView(spinner)
 
         val container = FrameLayout(this).apply {
             addView(row, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
@@ -342,6 +375,7 @@ class FloatingBubbleService : Service() {
         rootPill = container
         iconView = icon
         waveView = wave
+        spinnerView = spinner
         params = lp
         wm.addView(container, lp)
     }
@@ -416,34 +450,41 @@ class FloatingBubbleService : Service() {
         currentState = state
         val view = rootPill ?: return
         val wave = waveView ?: return
+        val spinner = spinnerView ?: return
         when (state) {
             BubbleState.IDLE -> {
                 wave.setActive(false)
                 wave.visibility = View.GONE
+                spinner.setActive(false)
+                spinner.visibility = View.GONE
                 animatePillWidth(dp(42))
                 view.animate().alpha(0.70f).setDuration(180).start()
                 view.background = pillBg(Color.parseColor("#EBF4F8FF"), Color.parseColor("#CC1B6EF3"), dp(1.5f))
             }
             BubbleState.LISTENING -> {
-                wave.visibility = View.VISIBLE
-                wave.setColor(Color.parseColor("#E11D48"))
-                wave.setActive(true)
-                animatePillWidth(dp(106))
-                view.animate().alpha(1f).setDuration(150).start()
-                view.background = pillBg(Color.parseColor("#F5FFF1F2"), Color.parseColor("#E11D48"), dp(2f))
-            }
-            BubbleState.POLISHING -> {
+                spinner.setActive(false)
+                spinner.visibility = View.GONE
                 wave.visibility = View.VISIBLE
                 wave.setColor(Color.parseColor("#1B6EF3"))
                 wave.setActive(true)
-                wave.setAmplitude(0.55f)
-                animatePillWidth(dp(92))
+                animatePillWidth(dp(106))
+                view.animate().alpha(1f).setDuration(150).start()
+                view.background = pillBg(Color.parseColor("#F50F172A"), Color.parseColor("#FF00B4D8"), dp(1.8f))
+            }
+            BubbleState.POLISHING -> {
+                wave.setActive(false)
+                wave.visibility = View.GONE
+                spinner.visibility = View.VISIBLE
+                spinner.setActive(true)
+                animatePillWidth(dp(74))
                 view.animate().alpha(1f).setDuration(120).start()
-                view.background = pillBg(Color.parseColor("#F5EFF6FF"), Color.parseColor("#1B6EF3"), dp(2f))
+                view.background = pillBg(Color.parseColor("#F50F172A"), Color.parseColor("#FF1B6EF3"), dp(1.8f))
             }
             BubbleState.DONE -> {
                 wave.setActive(false)
                 wave.visibility = View.GONE
+                spinner.setActive(false)
+                spinner.visibility = View.GONE
                 animatePillWidth(dp(42))
                 view.animate().alpha(1f).scaleX(1.12f).scaleY(1.12f).setDuration(120).withEndAction {
                     view.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
@@ -503,24 +544,71 @@ class FloatingBubbleService : Service() {
 
     private enum class BubbleState { IDLE, LISTENING, POLISHING, DONE }
 
+    private class MiniSpinnerView(context: Context) : View(context) {
+        private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#331B6EF3")
+            style = Paint.Style.STROKE
+            strokeWidth = context.resources.displayMetrics.density * 2.2f
+        }
+        private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#38BDF8")
+            style = Paint.Style.STROKE
+            strokeWidth = context.resources.displayMetrics.density * 2.2f
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val rect = RectF()
+        private var angle = 0f
+        private var active = false
+
+        private val ticker = object : Runnable {
+            override fun run() {
+                if (!active) return
+                angle = (angle + 11f) % 360f
+                invalidate()
+                postDelayed(this, 16L)
+            }
+        }
+
+        fun setActive(enabled: Boolean) {
+            if (active == enabled) return
+            active = enabled
+            removeCallbacks(ticker)
+            if (enabled) post(ticker)
+        }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(ticker)
+            super.onDetachedFromWindow()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val pad = arcPaint.strokeWidth
+            rect.set(pad, pad, width - pad, height - pad)
+            canvas.drawOval(rect, trackPaint)
+            canvas.drawArc(rect, angle, 110f, false, arcPaint)
+        }
+    }
+
     private class MiniWaveView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E11D48")
+            color = Color.parseColor("#38BDF8")
             style = Paint.Style.FILL
         }
         private val rect = RectF()
-        private var targetAmp = 0.25f
-        private var currentAmp = 0.25f
+        private var targetAmp = 0.08f
+        private var currentAmp = 0.08f
         private var active = false
         private var phase = 0.0
 
         private val ticker = object : Runnable {
             override fun run() {
                 if (!active) return
-                phase += 0.34
-                currentAmp += (targetAmp - currentAmp) * 0.28f
+                phase += 0.36
+                currentAmp += (targetAmp - currentAmp) * 0.34f
+                // Slowly decay toward quiet baseline if no new speech arrives
+                targetAmp *= 0.90f
                 invalidate()
-                postDelayed(this, 32L)
+                postDelayed(this, 24L)
             }
         }
 
@@ -530,14 +618,19 @@ class FloatingBubbleService : Service() {
         }
 
         fun setAmplitude(amp: Float) {
-            targetAmp = amp.coerceIn(0.18f, 1f)
+            // Sharp voice-reactive response: quiet stays low, speech jumps dynamically
+            targetAmp = amp.coerceIn(0.06f, 1f)
         }
 
         fun setActive(enabled: Boolean) {
             if (active == enabled) return
             active = enabled
             removeCallbacks(ticker)
-            if (enabled) post(ticker)
+            if (enabled) {
+                currentAmp = 0.12f
+                targetAmp = 0.12f
+                post(ticker)
+            }
         }
 
         override fun onDetachedFromWindow() {
@@ -554,13 +647,14 @@ class FloatingBubbleService : Service() {
             val barW = w / (count * 2f - 1f)
             val centerY = h / 2f
             for (i in 0 until count) {
-                val waveFactor = (sin(phase + i * 0.95).toFloat() * 0.35f + 0.65f)
+                val waveFactor = (sin(phase + i * 1.15).toFloat() * 0.42f + 0.58f)
                 val envelope = when (i) {
-                    0, 4 -> 0.55f
-                    1, 3 -> 0.85f
+                    0, 4 -> 0.58f
+                    1, 3 -> 0.88f
                     else -> 1f
                 }
-                val barH = (h * currentAmp * waveFactor * envelope).coerceIn(barW * 1.1f, h * 0.95f)
+                val liveLevel = currentAmp.coerceIn(0.08f, 1f)
+                val barH = (h * liveLevel * waveFactor * envelope).coerceIn(barW * 1.05f, h * 0.96f)
                 val left = i * barW * 2f
                 rect.set(left, centerY - barH / 2f, left + barW, centerY + barH / 2f)
                 canvas.drawRoundRect(rect, barW / 2f, barW / 2f, paint)

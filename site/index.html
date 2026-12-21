@@ -45,7 +45,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v3.6.0 · 1:1 Flow Deck</span>
+      <span class="badge">v3.7.0 · Stability &amp; Wave</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -56,10 +56,10 @@
           </g>
         </svg>
       </div>
-      <h1>Hello Flow.<br/>How can I help?</h1>
-      <p class="lead">1:1 replica of your reference assistant deck inside both Flow tab and the system-wide "Hey Flow" overlay: pure black rising into deep cobalt glow, hollow luminous ribbon orb, bold headline, frosted "Ask anything…" pill + 5-bar waveform, and clean Reasoning row.</p>
+      <h1>Reliable injection.<br/>Alive on every word.</h1>
+      <p class="lead">Fixes ChatGPT/Compose auto-insert, detects silently-killed Accessibility services + 1-tap Battery Optimization exemption, respects Auto-Copy OFF, stops pill/wake interference with other STT apps, and adds a live speech waveform + minimal transcribing spinner.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v3.6.0.apk" download="FluentFlow-v3.6.0.apk">
+        <a class="cta" href="/FluentFlow-v3.7.0.apk" download="FluentFlow-v3.7.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download APK (40.2 MB)
         </a>
@@ -70,17 +70,20 @@
       </div>
     </section>
     <section class="section">
-      <h2>What's new in v3.6.0</h2>
+      <h2>What's fixed in v3.7.0</h2>
       <ul class="notes">
-        <li><strong>1:1 Reference Assistant Deck (Flow Tab + "Hey Flow" Overlay):</strong> Pure <code>#000000</code> canvas rising into a deep cobalt bottom glow, hollow obsidian sphere wrapped in silky rotating blue/cyan crescent ribbons, muted <em>Hello Flow</em> greeting, bold white <em>How can I help you today?</em> headline, and frosted <code>Ask anything…</code> pill with crisp 5-bar voice waveform.</li>
-        <li><strong>Cleaned Up Reasoning Box:</strong> Full-width flat <code>surfaceVariant</code> row (<code>Reasoning · 1.2s</code> / <code>Show</code> / <code>Hide</code>) with generous padding and readable text.</li>
+        <li><strong>Accessibility Auto-Stop Protection:</strong> Detects Android's "ON in Settings, silently killed" glitch (shows <strong>Accessibility Stopped — Fix</strong>), properly tracks <code>onUnbind()</code>, and adds a <strong>Disable Battery Optimization</strong> button so Android/HyperOS/OneUI stops killing it.</li>
+        <li><strong>ChatGPT / Compose / React Native Auto-Insert:</strong> Scans real app windows (ignoring overlay/IME windows), broadens editable detection (<code>ACTION_SET_TEXT</code>), focuses before retry, and strips <code>Message ChatGPT</code> / <code>Ask anything</code> hints. For Termux (custom Canvas), tries explicit <code>TerminalView</code> paste and reminds you to use <strong>FluentFlow Voice</strong> keyboard for 100% direct typing.</li>
+        <li><strong>Respects Auto-Copy OFF:</strong> Pill never overwrites your clipboard when <strong>Auto-copy</strong> is disabled (even when falling back to <code>ACTION_PASTE</code>, it snapshots and restores your previous clipboard!).</li>
+        <li><strong>Live Speech Waveform + Minimal Spinner:</strong> Pill bars react sharply up/down strictly to speech RMS, then switch cleanly to a minimal circling Cobalt/Cyan spinner while transcribing.</li>
+        <li><strong>Stops Fighting Other Voice-to-Speech Apps:</strong> Accessibility ignores IME/voice-input windows, and <code>FlowWakeService</code> backs off calmly when another app owns the microphone.</li>
       </ul>
       <div class="hash-box">
         <span id="sha">SHA-256: a29196a48895328fe66a7779c9c700c6046c8a9dcee97c03d534eeb50ce0920f</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.6.0</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.7.0</footer>
   </main>
   <script>
     function copyHash(btn) {
