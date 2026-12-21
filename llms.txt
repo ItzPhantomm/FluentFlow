@@ -3,7 +3,7 @@
 > Open-source, offline-first Android voice dictation and text-polishing app powered by a native Rust core (v0.2.0), on-device whisper.cpp (1.9.6-dev), optional MediaPipe GenAI (.task) LLMs, and Jetpack Compose (Material 3 / Brand theme). Apache-2.0 licensed.
 
 ## Primary Documentation
-- [README](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/README.md): Overview, v3.6.0 features, privacy model, dependencies, build instructions
+- [README](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/README.md): Overview, features, privacy model, dependencies, build instructions
 - [ARCHITECTURE](https://raw.githubusercontent.com/ItzPhantomm/FluentFlow/main/ARCHITECTURE.md): Full file-by-file technical audit map
 - [Latest Release](https://github.com/ItzPhantomm/FluentFlow/releases/latest): APK download and changelog
 

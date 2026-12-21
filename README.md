@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ItzPhantomm/FluentFlow/releases/latest"><strong>Download Latest APK (v3.7.1)</strong></a> ·
+  <a href="https://github.com/ItzPhantomm/FluentFlow/releases/latest"><strong>Download Latest APK</strong></a> ·
   <a href="./ARCHITECTURE.md">Architecture Deep-Dive</a> ·
   <a href="./llms.txt">AI / LLM Audit Index (llms.txt)</a>
 </p>
@@ -31,7 +31,7 @@ FluentFlow combines a fast, Apache-2.0 **Wispr Flow alternative** with **Flow** 
 
 ---
 
-## Meet `Flow` — Jarvis-Style Android AI Assistant (`v3.6.0`)
+## Meet `Flow` — Jarvis-Style Android AI Assistant
 
 - **Custom `Flow` Assistant Deck & System-Wide Overlay:** Pure obsidian (`#000000`) rising into a deep cobalt bottom glow, hollow rotating blue/cyan ribbon orb, muted `Hello Flow` greeting, bold `How can I help you today?` headline, and frosted `Ask anything…` pill with a 5-bar voice waveform. Works over any app via `WindowManager.TYPE_APPLICATION_OVERLAY` (bypassing Android 10–15 background launch blocks).
 - **Live Voice Mode:** Fullscreen hands-free conversation loop (**Listen → Think → Speak → Auto-Listen**).
@@ -50,7 +50,7 @@ FluentFlow combines a fast, Apache-2.0 **Wispr Flow alternative** with **Flow** 
 
 - **5 Speech Engines:** On-device `whisper.cpp`, Self-hosted VPS (`site/server.py`, zero-retention RAM), Cloudflare Workers AI (`@cf/openai/whisper-large-v3-turbo`), Groq Whisper (`whisper-large-v3-turbo`), and Android `SpeechRecognizer` — with **Auto-Fallback** and live **Test Connection** latency probes.
 - **Native Rust Core (`rust/fluentflow-core`):** Filler removal, stutter collapsing, spoken self-corrections (`scratch that`, `wait no`), spoken punctuation, longest-match dictionary + dynamic `{{date}}`/`{{time}}` snippets, and **8 styles**: `Auto`, `Clean`, `Professional`, `Concise`, `Bullets`, `Email`, **`Code` (Termux/CLI mode)**, and `Verbatim`.
-- **Everywhere Dictation:** Floating Pill (`FloatingBubbleService`), **FluentFlow Voice Keyboard** (`InputConnection.commitText()` for Termux), **Quick Settings Tile**, App Shortcuts, and **Password Field Guard**.
+- **Everywhere Dictation:** Floating Pill (`FloatingBubbleService` — frosted Rose Red / Cobalt / Green states with rolling 5-bar voice-reactive waveform & transcribing spinner), **FluentFlow Voice Keyboard** (`InputConnection.commitText()` for Termux), **Accessibility Auto-Stop Guard** + 1-tap Battery Optimization exemption, **Quick Settings Tile**, App Shortcuts, and **Password Field Guard**.
 - **Extras:** Per-app style rules, Flow Stats, Markdown history export, key-free JSON backup/restore, Brand Cobalt/Cyan + Material You theme switcher, and built-in GitHub updater.
 
 ---

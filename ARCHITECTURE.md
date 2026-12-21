@@ -25,7 +25,8 @@ This document maps FluentFlow's subsystems directly to source files so developer
   - [`dictionary.rs`](https://github.com/ItzPhantomm/FluentFlow/blob/main/rust/fluentflow-core/src/dictionary.rs): longest-match-first word-boundary dictionary & multi-line snippet replacement.
   - [`audio.rs`](https://github.com/ItzPhantomm/FluentFlow/blob/main/rust/fluentflow-core/src/audio.rs): PCM16 dBFS / RMS speech activity analyzer.
   - [`model.rs`](https://github.com/ItzPhantomm/FluentFlow/blob/main/rust/fluentflow-core/src/model.rs): categorized model catalog (`core`, `stt`, `vad`, `text`) and prompt builder.
-  - [`lib.rs`](https://github.com/ItzPhantomm/FluentFlow/blob/main/rust/fluentflow-core/src/lib.rs): Android JNI exports + unit tests (6/6 passing).
+  - [`lib.rs`](https://github.com/ItzPhantomm/FluentFlow/blob/main/rust/fluentflow-core/src/lib.rs): Android JNI exports + unit tests (7/7 passing).
+  - [`intent.rs`](https://github.com/ItzPhantomm/FluentFlow/blob/main/rust/fluentflow-core/src/intent.rs): Sub-ms offline Rust intent router for Flow assistant with phonetic app aliases and instant device utilities.
 - **Android bridge:** [`NativeBridge.kt`](https://github.com/ItzPhantomm/FluentFlow/blob/main/android/app/src/main/java/com/fluentflow/app/core/NativeBridge.kt) calls `libfluentflow_core.so`, expands local-timezone `{{date}}` / `{{time}}` snippet placeholders, and resolves per-app style rules (`resolveEffectiveStyle`).
 - **Optional LLM pass:** When `unifiedPipeline` is enabled, `MainActivity.runActiveModelPolish()` invokes **MediaPipe GenAI** (`com.google.mediapipe:tasks-genai:0.10.27`) on downloaded `.task` models (e.g., Qwen 2.5, Gemma 3) with `Backend.CPU` fallback.
 
@@ -34,11 +35,12 @@ This document maps FluentFlow's subsystems directly to source files so developer
 ## 3. Injection, IME, Quick Settings & Safety
 
 - **Accessibility auto-insert:** [`FluentAccessibilityService.kt`](https://github.com/ItzPhantomm/FluentFlow/blob/main/android/app/src/main/java/com/fluentflow/app/overlay/FluentAccessibilityService.kt)
-  - Detects focused editable fields (with React Native / Discord fallback).
-  - Strips placeholder hints (`isShowingHintText`, `hintText`, `Message @`, `Message #`).
+  - Detects focused editable fields (`rootInActiveWindow` first, then active/focused app windows, ignoring IMEs/overlays).
+  - Strips placeholder hints (`isShowingHintText`, `hintText`, `Message @`, `Message #`, `Message ChatGPT`, `Ask anything`).
+  - Tracks `onUnbind()` + `isStuckOff()` detection for Android's silently-killed Accessibility state and respects strict Auto-Copy OFF (snapshots & restores clipboard after `1.2s` on `ACTION_PASTE` fallback).
   - Returns `InjectResult.PASSWORD_PROTECTED` when `node.isPassword` is true (never injects or copies to clipboard).
 - **Floating Pill:** [`FloatingBubbleService.kt`](https://github.com/ItzPhantomm/FluentFlow/blob/main/android/app/src/main/java/com/fluentflow/app/overlay/FloatingBubbleService.kt)
-  - Foreground microphone overlay service supporting all 5 engines, animated 5-bar waveform, edge snapping, and smooth drag handling (`scaledTouchSlop` + cancelled in-flight animators).
+  - Foreground microphone overlay service supporting all 5 engines, frosted Rose Red / Cobalt / Green states, rolling 5-bar voice-reactive waveform, transcribing spinner, main-thread callback dispatch, edge snapping, and smooth drag handling (`scaledTouchSlop` + cancelled in-flight animators).
 - **Voice Keyboard (IME):** [`FluentFlowVoiceIme.kt`](https://github.com/ItzPhantomm/FluentFlow/blob/main/android/app/src/main/java/com/fluentflow/app/ime/FluentFlowVoiceIme.kt)
   - Commits directly via `InputConnection.commitText()` for apps like Termux whose custom `Canvas` ignores Accessibility injection.
 - **Quick Settings Tile & Shortcuts:** [`FluentTileService.kt`](https://github.com/ItzPhantomm/FluentFlow/blob/main/android/app/src/main/java/com/fluentflow/app/overlay/FluentTileService.kt) and [`shortcuts.xml`](https://github.com/ItzPhantomm/FluentFlow/blob/main/android/app/src/main/res/xml/shortcuts.xml).
