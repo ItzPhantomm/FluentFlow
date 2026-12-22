@@ -541,10 +541,12 @@ fn resolve_self_corrections(text: &str) -> (String, usize) {
                     corrections += 1;
                     continue;
                 }
-                // "wait no", "no wait", "actually no"
+                // "wait no", "no wait", "actually no", "no actually"
                 if (w == "wait" && n1 == "no")
                     || (w == "no" && n1 == "wait")
                     || (w == "actually" && n1 == "no")
+                    || (w == "no" && n1 == "actually")
+                    || (w == "de" && n1 == "fapt")
                 {
                     out.pop();
                     i += 2;
@@ -565,8 +567,8 @@ fn resolve_self_corrections(text: &str) -> (String, usize) {
                     corrections += 1;
                     continue;
                 }
-                // "correction"
-                if w == "correction" && i + 1 < words.len() {
+                // "correction" / "perdón" / "perdon"
+                if (w == "correction" || w == "perdón" || w == "perdon") && i + 1 < words.len() {
                     out.pop();
                     i += 1;
                     corrections += 1;
@@ -882,4 +884,167 @@ fn replace_case_insensitive_word(input: &str, target: &str, replacement: &str) -
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+// --- v4.0: Multilingual Whisper Hallucination & Subtitle-Credit Filter ---
+
+const HALLUCINATION_PHRASES: &[&str] = &[
+    "thank you",
+    "thank you for watching",
+    "thank you very much",
+    "thank you so much",
+    "thanks for watching",
+    "please subscribe",
+    "like and subscribe",
+    "subtitles by",
+    "subtitles by the amara.org community",
+    "you",
+];
+
+const SUBTITLE_CREDITS: &[&str] = &[
+    "subtitles by the amara.org community",
+    "subtitles made by the community of amara.org",
+    "subtitles created by the amara.org community",
+    "untertitel im auftrag des zdf",
+    "untertitel im auftrag des zdf für funk",
+    "untertitelung im auftrag des zdf",
+    "untertitelung im auftrag des zdf für funk",
+    "untertitelung des zdf",
+    "untertitelung des zdf für funk",
+    "untertitel der amara.org community",
+    "sous titres réalisés par la communauté d amara.org",
+    "sous titrage société radio canada",
+    "subtítulos realizados por la comunidad de amara.org",
+    "subtítulos por la comunidad de amara.org",
+    "subtitulado por la comunidad de amara.org",
+    "sottotitoli creati dalla comunità amara.org",
+    "sottotitoli e revisione a cura di qtss",
+    "sottotitoli a cura di qtss",
+    "legendas pela comunidade amara.org",
+    "legendas pela comunidade de amara.org",
+    "ondertitels ingediend door de amara.org gemeenschap",
+    "ondertiteld door de amara.org gemeenschap",
+    "napisy stworzone przez społeczność amara.org",
+    "napisy wykonane przez społeczność amara.org",
+    "undertekster av ai media",
+    "undertekster af ai media",
+    "altyazı m k",
+    "субтитры сделал dimatorzok",
+    "субтитры создавал dimatorzok",
+    "субтитры подготовлены сообществом amara.org",
+    "字幕by索兰娅",
+    "字幕由amara.org社区提供",
+    "ترجمة نانسي قنقر",
+];
+
+fn normalize_for_credit_match(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut prev_space = true;
+    for ch in text.trim().to_lowercase().chars() {
+        if ch.is_alphanumeric() || ch == '.' {
+            out.push(ch);
+            prev_space = false;
+        } else if !prev_space {
+            out.push(' ');
+            prev_space = true;
+        }
+    }
+    out.trim().to_string()
+}
+
+pub fn is_subtitle_credit(text: &str) -> bool {
+    let normalized = normalize_for_credit_match(text);
+    if normalized.is_empty() {
+        return false;
+    }
+    let normalized_no_dots = normalized.replace('.', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let check_match = |candidate: &str| {
+        SUBTITLE_CREDITS.iter().any(|c| {
+            let cn = c.replace('.', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+            candidate == *c || candidate == cn
+        })
+    };
+    if check_match(&normalized) || check_match(&normalized_no_dots) {
+        return true;
+    }
+    if let Some((head, tail)) = normalized.rsplit_once(' ') {
+        let is_year = tail.len() == 4
+            && tail.chars().all(|c| c.is_ascii_digit())
+            && (tail.starts_with("19") || tail.starts_with("20"));
+        if is_year {
+            let head_no_dots = head.replace('.', " ").split_whitespace().collect::<Vec<_>>().join(" ");
+            return check_match(head) || check_match(&head_no_dots);
+        }
+    }
+    false
+}
+
+/// Returns true only when the entire transcript is a known Whisper silence hallucination
+/// or exact subtitle credit. When `no_speech_prob` is provided, stock phrases require >= 0.1.
+pub fn is_whisper_hallucination(text: &str, no_speech_prob: Option<f32>) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    if is_subtitle_credit(trimmed) {
+        return true;
+    }
+    let lower = trimmed
+        .to_lowercase()
+        .trim_matches(|c: char| !c.is_alphanumeric() && c != ' ')
+        .to_string();
+    let is_stock = HALLUCINATION_PHRASES.contains(&lower.as_str());
+    if !is_stock {
+        return false;
+    }
+    match no_speech_prob {
+        Some(p) => p >= 0.1,
+        None => false,
+    }
+}
+
+/// Zero-key offline fallback transforms for Edit Mode ("select text + speak an instruction").
+pub fn apply_edit_command(selected: &str, command: &str) -> Option<String> {
+    let src = selected.trim();
+    if src.is_empty() {
+        return None;
+    }
+    let cmd = command.trim().to_lowercase();
+    if cmd.contains("uppercase") || cmd.contains("all caps") || cmd.contains("capitalize everything") {
+        return Some(src.to_uppercase());
+    }
+    if cmd.contains("lowercase") || cmd.contains("all lower") {
+        return Some(src.to_lowercase());
+    }
+    if cmd.contains("title case") {
+        let titled = src
+            .split_whitespace()
+            .map(|w| {
+                let mut ch = w.chars();
+                match ch.next() {
+                    Some(first) => format!("{}{}", first.to_uppercase(), ch.as_str().to_lowercase()),
+                    None => String::new(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        return Some(titled);
+    }
+    if cmd.contains("bullet") || cmd.contains("list") {
+        return Some(apply_style(src, WritingStyle::Bullets));
+    }
+    if cmd.contains("shorter") || cmd.contains("concise") || cmd.contains("trim") {
+        return Some(apply_style(src, WritingStyle::Concise));
+    }
+    if cmd.contains("professional") || cmd.contains("formal") {
+        return Some(apply_style(src, WritingStyle::Professional));
+    }
+    if cmd.contains("single line") || cmd.contains("one line") {
+        return Some(src.split_whitespace().collect::<Vec<_>>().join(" "));
+    }
+    if cmd.contains("remove filler") || cmd.contains("clean") || cmd.contains("fix") {
+        let res = process_transcript(src, WritingStyle::Clean, FillerLevel::Aggressive, &CustomDictionary::default());
+        return Some(res.polished_text);
+    }
+    None
 }

@@ -18,6 +18,8 @@ enum class InjectResult {
     PASTED,
     PASSWORD_PROTECTED,
     COPIED_ONLY_TERMUX,
+    FIELD_CHANGED,
+    UNVERIFIED_RETAINED,
     SAVED_NO_COPY,
     COPIED_ONLY
 }
@@ -195,7 +197,38 @@ class FluentAccessibilityService : AccessibilityService() {
         return pasted
     }
 
-    private fun setTextOnNode(target: AccessibilityNodeInfo, text: String): Boolean {
+    /**
+     * Captures a snapshot of the currently focused editable field (never password fields).
+     * Used for Original-Field Insertion Lock, Edit Mode selection replacement, and opt-in spelling context.
+     */
+    fun captureTargetSnapshot(includeNearbyContext: Boolean = false): TargetFieldSnapshot? {
+        if (isPasswordFocused()) return null
+        val target = findEditableFocus() ?: return null
+        val pkg = target.packageName?.toString().orEmpty().ifBlank { lastAppPackage }
+        if (pkg.isBlank() || pkg == packageName || isIgnoredSystemOrVoicePkg(pkg)) return null
+
+        val cleanedText = extractEditableTextWithoutHint(target)
+        val start = target.textSelectionStart.coerceIn(0, cleanedText.length)
+        val end = target.textSelectionEnd.coerceIn(0, cleanedText.length)
+        val lo = minOf(start, end)
+        val hi = maxOf(start, end)
+        val selected = if (hi > lo && hi <= cleanedText.length) cleanedText.substring(lo, hi) else ""
+        val nearby = if (includeNearbyContext) captureScreenText(maxChars = 320) else ""
+
+        return TargetFieldSnapshot(
+            packageName = pkg,
+            windowId = target.windowId,
+            viewId = target.viewIdResourceName.orEmpty(),
+            className = target.className?.toString().orEmpty(),
+            originalText = cleanedText,
+            selStart = lo,
+            selEnd = hi,
+            selectedText = selected,
+            nearbyContext = nearby
+        )
+    }
+
+    private fun extractEditableTextWithoutHint(target: AccessibilityNodeInfo): String {
         val rawCurrent = target.text?.toString().orEmpty()
         val hintText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             target.hintText?.toString().orEmpty()
@@ -206,12 +239,23 @@ class FluentAccessibilityService : AccessibilityService() {
             rawCurrent.startsWith("Message #") ||
             rawCurrent.equals("Message ChatGPT", ignoreCase = true) ||
             rawCurrent.equals("Ask anything", ignoreCase = true)
-        val current = if (isHint) "" else rawCurrent
+        return if (isHint) "" else rawCurrent
+    }
 
-        val selStart = if (current.isEmpty()) 0 else target.textSelectionStart.coerceIn(0, current.length)
-        val selEnd = if (current.isEmpty()) 0 else target.textSelectionEnd.coerceIn(selStart, current.length)
+    private fun setTextOnNode(
+        target: AccessibilityNodeInfo,
+        text: String,
+        replaceRange: Pair<Int, Int>? = null
+    ): Pair<Boolean, String> {
+        val current = extractEditableTextWithoutHint(target)
+        val selStart = replaceRange?.first?.coerceIn(0, current.length)
+            ?: if (current.isEmpty()) 0 else target.textSelectionStart.coerceIn(0, current.length)
+        val selEnd = replaceRange?.second?.coerceIn(selStart, current.length)
+            ?: if (current.isEmpty()) 0 else target.textSelectionEnd.coerceIn(selStart, current.length)
         val merged = if (current.isEmpty()) {
             text
+        } else if (replaceRange != null) {
+            current.substring(0, selStart) + text + current.substring(selEnd)
         } else {
             val prefix = current.substring(0, selStart)
             val suffix = current.substring(selEnd)
@@ -222,9 +266,14 @@ class FluentAccessibilityService : AccessibilityService() {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, merged)
         }
-        if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            val cursor = (if (current.isEmpty()) text.length else selStart + text.length + 1)
-                .coerceAtMost(merged.length)
+        val ok = runCatching { target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }.getOrDefault(false)
+        if (ok) {
+            val cursor = if (replaceRange != null) {
+                (selStart + text.length).coerceAtMost(merged.length)
+            } else {
+                (if (current.isEmpty()) text.length else selStart + text.length + 1)
+                    .coerceAtMost(merged.length)
+            }
             target.performAction(
                 AccessibilityNodeInfo.ACTION_SET_SELECTION,
                 Bundle().apply {
@@ -232,20 +281,28 @@ class FluentAccessibilityService : AccessibilityService() {
                     putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
                 }
             )
-            return true
         }
-        return false
+        return ok to merged
     }
 
-    fun injectText(text: String, allowClipboardCopy: Boolean = true): InjectResult {
+    fun injectText(
+        text: String,
+        allowClipboardCopy: Boolean = true,
+        snapshot: TargetFieldSnapshot? = null,
+        lockToOriginalField: Boolean = false,
+        replaceSelection: Boolean = false
+    ): InjectResult {
         if (text.isBlank()) return InjectResult.SAVED_NO_COPY
         if (isPasswordFocused()) return InjectResult.PASSWORD_PROTECTED
 
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val isTermux = lastAppPackage == TERMUX_PKG
+        val isTermux = (snapshot?.packageName ?: lastAppPackage) == TERMUX_PKG
 
         // 1. Termux explicit paste attempt on TerminalView
         if (isTermux) {
+            if (lockToOriginalField && snapshot != null && lastAppPackage != TERMUX_PKG) {
+                return InjectResult.FIELD_CHANGED
+            }
             val termNode = findTerminalNode()
             if (termNode != null) {
                 termNode.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
@@ -263,22 +320,61 @@ class FluentAccessibilityService : AccessibilityService() {
         // 2. Normal apps (WhatsApp, Discord, Gmail, ChatGPT, Compose, WebView)
         val target = findEditableFocus()
         if (target != null) {
-            val targetSupportsSetText = target.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT } || target.isEditable
-            if (targetSupportsSetText && setTextOnNode(target, text)) {
-                if (allowClipboardCopy) cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))
-                return InjectResult.INSERTED
+            if (lockToOriginalField && snapshot != null) {
+                val curPkg = target.packageName?.toString().orEmpty().ifBlank { lastAppPackage }
+                val curText = extractEditableTextWithoutHint(target)
+                if (!snapshot.matches(curPkg, target.windowId, curText)) {
+                    return InjectResult.FIELD_CHANGED
+                }
             }
+
+            val range = if (replaceSelection && snapshot != null && snapshot.hasSelection) {
+                snapshot.selStart to snapshot.selEnd
+            } else null
+            val originalText = extractEditableTextWithoutHint(target)
+            val targetSupportsSetText = target.actionList.any { it.id == AccessibilityNodeInfo.ACTION_SET_TEXT } || target.isEditable
+
+            if (targetSupportsSetText) {
+                val (ok, expected) = setTextOnNode(target, text, range)
+                runCatching { target.refresh() }
+                val observed = extractEditableTextWithoutHint(target)
+                when (WriteVerifier.classify(originalText, expected, ok, observed)) {
+                    WriteClassification.INSERTED -> {
+                        if (allowClipboardCopy) cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))
+                        return InjectResult.INSERTED
+                    }
+                    WriteClassification.UNVERIFIED -> {
+                        // Trust successful ACTION_SET_TEXT for custom Compose/WebView nodes that delay refresh()
+                        if (ok) {
+                            if (allowClipboardCopy) cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))
+                            return InjectResult.INSERTED
+                        }
+                        return InjectResult.UNVERIFIED_RETAINED
+                    }
+                    WriteClassification.NOT_INSERTED -> Unit // safe to retry below
+                }
+            }
+
             // Retry after explicitly requesting focus (fixes Compose / ChatGPT inputs)
             target.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            if (setTextOnNode(target, text)) {
-                if (allowClipboardCopy) cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))
-                return InjectResult.INSERTED
+            val (retryOk, retryExpected) = setTextOnNode(target, text, range)
+            if (retryOk) {
+                runCatching { target.refresh() }
+                val observed = extractEditableTextWithoutHint(target)
+                val cls = WriteVerifier.classify(originalText, retryExpected, true, observed)
+                if (cls == WriteClassification.INSERTED || cls == WriteClassification.UNVERIFIED) {
+                    if (allowClipboardCopy) cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", text))
+                    return InjectResult.INSERTED
+                }
             }
-            // Fallback to ACTION_PASTE (restores clipboard after 1.2s if autoCopy is OFF)
+
+            // Fallback to ACTION_PASTE only when NOT_INSERTED (restores clipboard after 1.2s if autoCopy is OFF)
             if (pasteWithClipboardPolicy(target, text, allowClipboardCopy)) {
                 return InjectResult.PASTED
             }
+        } else if (lockToOriginalField && snapshot != null) {
+            return InjectResult.FIELD_CHANGED
         }
 
         // 3. Last resort: paste on any focused node in top app window

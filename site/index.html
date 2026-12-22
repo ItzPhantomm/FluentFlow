@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FluentFlow — AI Voice Dictation &amp; Flow Assistant for Android</title>
-  <meta name="description" content="Download FluentFlow v3.7.1 APK: restores original Rose Red/Cobalt/Green pill colors, adds rolling 5-bar voice-reactive waveform, main-thread STT callback safety, reliable 1.2s clipboard restore paste timing, and fixes silent pill spinner stalls." />
+  <meta name="description" content="Download FluentFlow v4.0.0 — Context &amp; Craft: multilingual Whisper hallucination filter, Edit Mode (select text + speak), Original-Field Insertion Lock + Paste Again, LLM 429 cooldown manager, context-aware anti-execution cleanup, and Paper distraction-free drafting desk." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cg transform='translate(-14 0)'%3E%3Cpath fill='%231B6EF3' d='M64 62c0-11 9-20 20-20h92c11 0 20 9 20 20s-9 20-20 20H104v28h54c11 0 20 9 20 20s-9 20-20 20h-54v44c0 11-9 20-20 20s-20-9-20-20V62z'/%3E%3Cpath fill='none' stroke='%2300B4D8' stroke-width='26' stroke-linecap='round' d='M138 190c14-18 28-18 42 0s28 18 42 0'/%3E%3C/g%3E%3C/svg%3E" />
   <style>
     :root { --bg:#050811; --surface:#0c1324; --surface-alt:#152038; --text:#f8fafc; --muted:#9fb0c9; --primary:#1b6ef3; --accent:#22d3ee; --border:#243452; --pill-bg:#0f2d63; --pill-text:#d6e6ff; --shadow:0 16px 42px rgba(0,0,0,0.5); }
@@ -45,7 +45,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v3.7.1 · Pill Fix &amp; Live Wave</span>
+      <span class="badge">v4.0.0 · Context &amp; Craft</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -56,12 +56,12 @@
           </g>
         </svg>
       </div>
-      <h1>Original pill.<br/>Live wave. Reliable paste.</h1>
-      <p class="lead">Restores the frosted Rose Red, Cobalt, and Green pill colors, adds a rolling 5-bar waveform that reacts directly to your voice, guarantees main-thread STT callbacks, fixes silent spinner stalls, and gives Accessibility paste 1.2s before restoring your clipboard.</p>
+      <h1>Context &amp; Craft.<br/>Zero drift dictation.</h1>
+      <p class="lead">A major update inspired by notype: Edit Mode (highlight text + speak to rewrite), Original-Field Lock with read-back verification, multilingual Whisper subtitle-credit filtering, LLM 429 cooldown tracking, and the new Paper drafting desk.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v3.7.1.apk" download="FluentFlow-v3.7.1.apk">
+        <a class="cta" href="/FluentFlow-v4.0.0.apk" download="FluentFlow-v4.0.0.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          Download APK (40.2 MB)
+          Download APK (40.3 MB)
         </a>
         <a class="gh-link" href="https://github.com/ItzPhantomm/FluentFlow" target="_blank" rel="noopener">View source &amp; releases on GitHub →</a>
       </div>
@@ -70,23 +70,24 @@
       </div>
     </section>
     <section class="section">
-      <h2>What's fixed in v3.7.1</h2>
+      <h2>What's new in v4.0.0 — Context &amp; Craft</h2>
       <ul class="notes">
-        <li><strong>Original Pill Colors Restored:</strong> Frosted light pill with <strong>Rose Red (#E11D48)</strong> while listening, <strong>Cobalt (#1B6EF3)</strong> while transcribing/polishing, and <strong>Green (#16A34A)</strong> when done — no dark blue fill.</li>
-        <li><strong>Rolling 5-Bar Voice-Reactive Waveform:</strong> Calm dots while silent, rolling left-to-right equalizer driven directly by real-time mic amplitude when you speak, switching cleanly to the Cobalt spinner during transcription (no longer interrupted by status text callbacks).</li>
-        <li><strong>Reliable Copy &amp; Paste Timing:</strong> Prioritizes <code>rootInActiveWindow</code> first, focuses &amp; clicks editable nodes before retrying <code>ACTION_SET_TEXT</code>, and waits <strong>1.2s</strong> before restoring your clipboard when <strong>Auto-copy</strong> is off so target apps actually consume the paste.</li>
-        <li><strong>Main-Thread Safety &amp; No Stuck Spinners:</strong> Guarantees all pill STT callbacks run on the main thread and surfaces <em>"No speech detected."</em> cleanly across local, Whisper, and cloud engines instead of failing silently or spinning forever.</li>
+        <li><strong>Edit Mode (Select + Speak):</strong> Highlight text in any app, tap the pill (Amber border ring), and speak an instruction like <em>"turn into bullets"</em>, <em>"make it shorter"</em>, or <em>"uppercase"</em>. Works with your AI key or zero-key offline Rust commands.</li>
+        <li><strong>Original-Field Insertion Lock + Paste Again:</strong> Snapshots the active field when dictation starts so switching apps mid-transcription won't drop text in the wrong chat, verifies <code>ACTION_SET_TEXT</code> read-back before falling back to paste, and adds a 1-tap <strong>Paste again</strong> chip.</li>
+        <li><strong>Multilingual Whisper Hallucination Filter:</strong> Exact-match Rust subtitle-credit filter (13 languages) + Groq <code>verbose_json</code> <code>no_speech_prob</code> gating drops phantom silence phrases without hurting real speech.</li>
+        <li><strong>Context-Aware Anti-Execution Cleanup &amp; LLM Cooldowns:</strong> Opt-in nearby spelling context (never passwords, never saved), strict anti-execution prompt contract, and automatic HTTP 429 cooldown tracking (minute &amp; daily limits).</li>
+        <li><strong>Paper Drafting Desk:</strong> Quiet, distraction-free voice &amp; Markdown notepad with auto-saved local drafts, 1-tap formatting chips, copy, and share.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: a900a4fb55320bf0c0ddf5047a98c265b3a8cdc7c78806f6181dbf66e39da998</span>
+        <span id="sha">SHA-256: 213cedd636249b1f49c9867183d8c6a239121eea35c581df3832b8fc2334c6a0</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v3.7.1</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v4.0.0</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("a900a4fb55320bf0c0ddf5047a98c265b3a8cdc7c78806f6181dbf66e39da998").then(() => {
+      navigator.clipboard.writeText("213cedd636249b1f49c9867183d8c6a239121eea35c581df3832b8fc2334c6a0").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

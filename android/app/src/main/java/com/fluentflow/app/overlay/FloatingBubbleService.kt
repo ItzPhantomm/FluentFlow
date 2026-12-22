@@ -67,6 +67,9 @@ class FloatingBubbleService : Service() {
     private var snapAnim: ValueAnimator? = null
     private var listening = false
     private var currentState = BubbleState.IDLE
+    private var activeSnapshot: TargetFieldSnapshot? = null
+    private var editModeActive = false
+    private val flowBrain by lazy { com.fluentflow.app.flow.FlowBrain(this, installer) }
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -169,88 +172,181 @@ class FloatingBubbleService : Service() {
         updateBubbleState(BubbleState.POLISHING)
         val prefs = repo.loadPrefs()
         val terms = repo.loadTerms()
-        val targetPkg = FluentAccessibilityService.lastAppPackage
-        val effectiveStyle = NativeBridge.resolveEffectiveStyle(prefs.activeStyle, targetPkg, prefs.perAppStyles)
+        val snapshot = activeSnapshot
+        val isEdit = editModeActive && snapshot != null && snapshot.hasSelection
+        activeSnapshot = null
+        editModeActive = false
+
+        // 1. Edit Mode ("select text + speak an instruction")
+        if (isEdit && snapshot != null) {
+            Thread {
+                val flowPrefs = repo.loadFlowPrefs()
+                val edited = flowBrain.transformSelection(snapshot.selectedText, raw, flowPrefs, prefs)
+                    .getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: NativeBridge.applyOfflineEdit(snapshot.selectedText, raw)
+                handler.post {
+                    if (!edited.isNullOrBlank()) {
+                        finishInjection(
+                            raw = raw,
+                            polished = edited,
+                            styleId = "edit",
+                            fillersRemoved = 0,
+                            latencyMicros = 0L,
+                            wordCountPolished = edited.split(Regex("\\s+")).size,
+                            prefs = prefs,
+                            snapshot = snapshot,
+                            replaceSelection = true,
+                            outcome = "edited"
+                        )
+                    } else {
+                        updateBubbleState(BubbleState.IDLE)
+                        Toast.makeText(this, "Edit Mode needs an AI key for that command (or try: bullets, uppercase, shorter).", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+            return
+        }
+
+        // 2. Normal dictation (respects Exact Wording toggle)
+        val targetPkg = snapshot?.packageName?.ifBlank { null } ?: FluentAccessibilityService.lastAppPackage
+        val effectiveStyle = if (prefs.preserveExactWording) {
+            "verbatim"
+        } else {
+            NativeBridge.resolveEffectiveStyle(prefs.activeStyle, targetPkg, prefs.perAppStyles)
+        }
         val out = NativeBridge.polish(
             rawText = raw,
             styleId = effectiveStyle,
-            fillerLevel = prefs.fillerLevel,
+            fillerLevel = if (prefs.preserveExactWording) "off" else prefs.fillerLevel,
             terms = terms,
             appPackage = targetPkg
         )
         val polished = out.polishedText
 
         if (polished.isNotBlank()) {
-            val svc = FluentAccessibilityService.instance
-            val result = when {
-                prefs.autoInjectText && svc != null -> svc.injectText(polished, allowClipboardCopy = prefs.autoCopy)
-                prefs.autoCopy -> {
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", polished))
-                    InjectResult.COPIED_ONLY
-                }
-                else -> InjectResult.SAVED_NO_COPY
-            }
-
-            when (result) {
-                InjectResult.INSERTED, InjectResult.PASTED -> Unit
-                InjectResult.PASSWORD_PROTECTED -> {
-                    Toast.makeText(
-                        this,
-                        "Password field protected — text was not injected or copied.",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-                InjectResult.COPIED_ONLY_TERMUX -> {
-                    Toast.makeText(
-                        this,
-                        "Copied — Termux blocks Accessibility typing. Tap Paste or use FluentFlow Voice keyboard.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-                InjectResult.SAVED_NO_COPY -> {
-                    Toast.makeText(
-                        this,
-                        if (svc == null && FluentAccessibilityService.isEnabledInSettings(this)) {
-                            "Accessibility stopped by Android — re-enable in Settings (saved in History)"
-                        } else if (targetPkg == FluentAccessibilityService.TERMUX_PKG) {
-                            "Termux blocks Accessibility typing — use FluentFlow Voice keyboard (saved in History)"
-                        } else {
-                            "Auto-copy off — text saved in History"
-                        },
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-                InjectResult.COPIED_ONLY -> {
-                    val msg = if (svc == null && FluentAccessibilityService.isEnabledInSettings(this)) {
-                        "Copied — Accessibility was stopped by Android. Re-enable in Settings."
-                    } else {
-                        "Copied text (enable Accessibility to auto-insert)"
-                    }
-                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-                }
-            }
-
-            if (result != InjectResult.PASSWORD_PROTECTED) {
-                repo.recordDictationStat(out.wordCountPolished, out.fillersRemoved, out.latencyMicros)
-                val updated = listOf(
-                    ClipItem(
-                        id = UUID.randomUUID().toString(),
-                        raw = raw,
-                        polished = polished,
-                        styleId = out.styleId,
-                        createdAt = System.currentTimeMillis()
-                    )
-                ) + repo.loadHistory()
-                repo.saveHistory(updated)
-            }
-
-            updateBubbleState(BubbleState.DONE)
-            handler.postDelayed({ updateBubbleState(BubbleState.IDLE) }, 750)
+            finishInjection(
+                raw = raw,
+                polished = polished,
+                styleId = out.styleId,
+                fillersRemoved = out.fillersRemoved,
+                latencyMicros = out.latencyMicros,
+                wordCountPolished = out.wordCountPolished,
+                prefs = prefs,
+                snapshot = snapshot,
+                replaceSelection = false,
+                outcome = "ok"
+            )
         } else {
             updateBubbleState(BubbleState.IDLE)
             Toast.makeText(this, "No speech detected.", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun finishInjection(
+        raw: String,
+        polished: String,
+        styleId: String,
+        fillersRemoved: Int,
+        latencyMicros: Long,
+        wordCountPolished: Int,
+        prefs: com.fluentflow.app.data.AppPrefs,
+        snapshot: TargetFieldSnapshot?,
+        replaceSelection: Boolean,
+        outcome: String
+    ) {
+        val targetPkg = snapshot?.packageName?.ifBlank { null } ?: FluentAccessibilityService.lastAppPackage
+        val svc = FluentAccessibilityService.instance
+        val result = when {
+            prefs.autoInjectText && svc != null -> svc.injectText(
+                text = polished,
+                allowClipboardCopy = prefs.autoCopy,
+                snapshot = snapshot,
+                lockToOriginalField = prefs.lockToOriginalField,
+                replaceSelection = replaceSelection
+            )
+            prefs.autoCopy -> {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("FluentFlow", polished))
+                InjectResult.COPIED_ONLY
+            }
+            else -> InjectResult.SAVED_NO_COPY
+        }
+
+        if (result != InjectResult.PASSWORD_PROTECTED) {
+            repo.saveLastRetainedText(polished)
+        }
+
+        when (result) {
+            InjectResult.INSERTED, InjectResult.PASTED -> Unit
+            InjectResult.PASSWORD_PROTECTED -> {
+                Toast.makeText(
+                    this,
+                    "Password field protected — text was not injected or copied.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            InjectResult.FIELD_CHANGED -> {
+                Toast.makeText(
+                    this,
+                    "Target field changed — saved safely. Tap Paste Again in History.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            InjectResult.UNVERIFIED_RETAINED -> {
+                Toast.makeText(
+                    this,
+                    "Couldn't confirm insert — saved in History (no duplicate paste).",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            InjectResult.COPIED_ONLY_TERMUX -> {
+                Toast.makeText(
+                    this,
+                    "Copied — Termux blocks Accessibility typing. Tap Paste or use FluentFlow Voice keyboard.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            InjectResult.SAVED_NO_COPY -> {
+                Toast.makeText(
+                    this,
+                    if (svc == null && FluentAccessibilityService.isEnabledInSettings(this)) {
+                        "Accessibility stopped by Android — re-enable in Settings (saved in History)"
+                    } else if (targetPkg == FluentAccessibilityService.TERMUX_PKG) {
+                        "Termux blocks Accessibility typing — use FluentFlow Voice keyboard (saved in History)"
+                    } else {
+                        "Auto-copy off — text saved in History"
+                    },
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            InjectResult.COPIED_ONLY -> {
+                val msg = if (svc == null && FluentAccessibilityService.isEnabledInSettings(this)) {
+                    "Copied — Accessibility was stopped by Android. Re-enable in Settings."
+                } else {
+                    "Copied text (enable Accessibility to auto-insert)"
+                }
+                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        if (result != InjectResult.PASSWORD_PROTECTED) {
+            repo.recordDictationStat(wordCountPolished, fillersRemoved, latencyMicros)
+            val updated = listOf(
+                ClipItem(
+                    id = UUID.randomUUID().toString(),
+                    raw = raw,
+                    polished = polished,
+                    styleId = styleId,
+                    createdAt = System.currentTimeMillis(),
+                    cleanupOutcome = outcome
+                )
+            ) + repo.loadHistory()
+            repo.saveHistory(updated)
+        }
+
+        updateBubbleState(BubbleState.DONE)
+        handler.postDelayed({ updateBubbleState(BubbleState.IDLE) }, 750)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -445,6 +541,8 @@ class FloatingBubbleService : Service() {
         }
         val prefs = repo.loadPrefs()
         val terms = repo.loadTerms().map { it.replacement }
+        activeSnapshot = FluentAccessibilityService.instance?.captureTargetSnapshot(includeNearbyContext = prefs.contextAwareCleanup)
+        editModeActive = prefs.editModeEnabled && (activeSnapshot?.hasSelection == true)
         updateBubbleState(BubbleState.LISTENING)
         when (prefs.speechEngine) {
             "vps" -> cloudStt.start(RemoteSttProvider.VPS, prefs.vpsEndpointUrl, prefs.apiKey, prefs.pauseSeconds, prefs.speechLanguage)
@@ -482,11 +580,13 @@ class FloatingBubbleService : Service() {
                 spinner.setActive(false)
                 spinner.visibility = View.GONE
                 wave.visibility = View.VISIBLE
-                wave.setColor(Color.parseColor("#E11D48"))
+                val strokeHex = if (editModeActive) "#F59E0B" else "#E11D48"
+                val fillHex = if (editModeActive) "#F5FFFBEB" else "#F5FFF1F2"
+                wave.setColor(Color.parseColor(strokeHex))
                 wave.setActive(true)
                 animatePillWidth(dp(106))
                 view.animate().alpha(1f).setDuration(150).start()
-                view.background = pillBg(Color.parseColor("#F5FFF1F2"), Color.parseColor("#E11D48"), dp(2f))
+                view.background = pillBg(Color.parseColor(fillHex), Color.parseColor(strokeHex), dp(2f))
             }
             BubbleState.POLISHING -> {
                 wave.setActive(false)

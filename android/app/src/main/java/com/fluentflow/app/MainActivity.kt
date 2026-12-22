@@ -74,6 +74,7 @@ import com.fluentflow.app.ui.screens.DictateScreen
 import com.fluentflow.app.ui.screens.DictionaryScreen
 import com.fluentflow.app.ui.screens.FlowScreen
 import com.fluentflow.app.ui.screens.HistoryScreen
+import com.fluentflow.app.ui.screens.PaperScreen
 import com.fluentflow.app.ui.screens.SettingsScreen
 import com.fluentflow.app.ui.components.StartupSplash
 import com.fluentflow.app.ui.components.UpdateDialog
@@ -146,6 +147,8 @@ private fun FluentFlowRoot(
     var flowVoiceDispatch by remember { mutableStateOf<((String) -> Unit)?>(null) }
     var terms by remember { mutableStateOf(repo.loadTerms()) }
     var clips by remember { mutableStateOf(repo.loadHistory()) }
+    var paperDrafts by remember { mutableStateOf(repo.loadPaperDrafts()) }
+    var showPaper by remember { mutableStateOf(false) }
     var stats by remember { mutableStateOf(repo.loadStats()) }
     var rawText by remember { mutableStateOf("") }
     var aiOverrideText by remember { mutableStateOf<String?>(null) }
@@ -803,7 +806,18 @@ private fun FluentFlowRoot(
                             rawText = ""
                             aiOverrideText = null
                             status = ""
-                        }
+                        },
+                        exactWording = prefs.preserveExactWording,
+                        onToggleExactWording = {
+                            prefs = prefs.copy(preserveExactWording = !prefs.preserveExactWording)
+                            repo.savePrefs(prefs)
+                        },
+                        lastRetainedText = prefs.lastRetainedText,
+                        onPasteAgain = {
+                            val retained = repo.loadPrefs().lastRetainedText
+                            if (retained.isNotBlank()) copyText(retained)
+                        },
+                        onOpenPaper = { showPaper = true }
                     )
                     1 -> FlowScreen(
                         messages = flowMessages,
@@ -979,6 +993,19 @@ private fun FluentFlowRoot(
                         onOpenOnboarding = { showOnboarding = true },
                         onExportBackup = { exportBackupLauncher.launch("fluentflow-backup.json") },
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                    )
+                }
+                if (showPaper) {
+                    PaperScreen(
+                        drafts = paperDrafts,
+                        listening = listening,
+                        latestDictatedText = displayedText,
+                        onSaveDrafts = { updated ->
+                            paperDrafts = updated
+                            repo.savePaperDrafts(updated)
+                        },
+                        onToggleDictation = ::toggleMic,
+                        onClose = { showPaper = false }
                     )
                 }
             }

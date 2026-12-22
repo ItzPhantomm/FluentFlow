@@ -185,6 +185,33 @@ class CloudWhisperController(
         }
     }
 
+    private fun parseTranscriptionJson(body: String): String {
+        val obj = runCatching { JSONObject(body) }.getOrNull() ?: return body.trim()
+        val text = obj.optString("text", "").trim()
+        if (text.isEmpty()) return ""
+        val segments = obj.optJSONArray("segments")
+        var minNoSpeech: Float? = null
+        if (segments != null && segments.length() > 0) {
+            var allHaveNoSpeech = true
+            var lowest = 1f
+            for (i in 0 until segments.length()) {
+                val seg = segments.optJSONObject(i)
+                if (seg == null || !seg.has("no_speech_prob")) {
+                    allHaveNoSpeech = false
+                    break
+                }
+                val p = seg.optDouble("no_speech_prob", -1.0).toFloat()
+                if (p < 0f) {
+                    allHaveNoSpeech = false
+                    break
+                }
+                if (p < lowest) lowest = p
+            }
+            if (allHaveNoSpeech) minNoSpeech = lowest
+        }
+        return if (com.fluentflow.app.core.NativeBridge.isHallucination(text, minNoSpeech)) "" else text
+    }
+
     private fun postRawWav(urlStr: String, wavBytes: ByteArray, lang: String, appKey: String): String {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -209,7 +236,7 @@ class CloudWhisperController(
             val errMsg = runCatching { JSONObject(body).optString("error") }.getOrNull()
             error(errMsg?.ifBlank { null } ?: "HTTP $code")
         }
-        return JSONObject(body).optString("text", "").trim()
+        return parseTranscriptionJson(body)
     }
 
     private fun postGroqWhisper(apiKey: String, wavBytes: ByteArray, lang: String): String {
@@ -217,7 +244,7 @@ class CloudWhisperController(
         val conn = (URL("https://api.groq.com/openai/v1/audio/transcriptions").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
-            readTimeout = 30_000
+            readTimeout = 35_000
             doOutput = true
             setRequestProperty("User-Agent", USER_AGENT)
             setRequestProperty("Accept", "application/json")
@@ -231,7 +258,7 @@ class CloudWhisperController(
                 out.writeBytes("$value\r\n")
             }
             field("model", "whisper-large-v3-turbo")
-            field("response_format", "json")
+            field("response_format", "verbose_json")
             if (lang.isNotBlank()) field("language", lang)
 
             out.writeBytes("--$boundary\r\n")
@@ -249,7 +276,7 @@ class CloudWhisperController(
             val errMsg = runCatching { JSONObject(body).optJSONObject("error")?.optString("message") }.getOrNull()
             error(errMsg?.ifBlank { null } ?: "Groq HTTP $code")
         }
-        return JSONObject(body).optString("text", "").trim()
+        return parseTranscriptionJson(body)
     }
 
     private fun wrapPcm16AsWav(pcm: ByteArray, sampleRate: Int, channels: Int): ByteArray {

@@ -71,6 +71,8 @@ object NativeBridge {
     ): String
     private external fun nativeAnalyzePcm16(samples: ShortArray, thresholdDbfs: Float): String
     private external fun nativeParseIntent(utterance: String): String
+    private external fun nativeIsHallucination(text: String, noSpeechProb: Float): Boolean
+    private external fun nativeApplyOfflineEdit(selected: String, command: String): String
 
     fun engineVersion(): String = if (isNativeLoaded) {
         runCatching { nativeVersion() }.getOrDefault("0.2.0-rs")
@@ -236,5 +238,35 @@ object NativeBridge {
             }
             IntentBatch(matched = matched, actions = actions)
         }.getOrElse { IntentBatch(false, emptyList()) }
+    }
+
+    /** Exact-match multilingual Whisper subtitle-credit & silence hallucination guard. */
+    fun isHallucination(text: String, maxNoSpeechProb: Float? = null): Boolean {
+        if (text.isBlank()) return true
+        if (isNativeLoaded) {
+            return runCatching {
+                nativeIsHallucination(text, maxNoSpeechProb ?: -1f)
+            }.getOrDefault(false)
+        }
+        val norm = text.trim().lowercase().trimEnd('.', '!', '?')
+        val isStock = norm == "thank you" || norm == "thank you for watching" ||
+            norm == "thanks for watching" || norm == "please subscribe"
+        return isStock && (maxNoSpeechProb ?: 0f) >= 0.1f
+    }
+
+    /** Zero-key offline Edit Mode transforms for quick spoken commands. */
+    fun applyOfflineEdit(selected: String, command: String): String? {
+        if (selected.isBlank() || command.isBlank()) return null
+        if (isNativeLoaded) {
+            val out = runCatching { nativeApplyOfflineEdit(selected, command) }.getOrNull()
+            if (!out.isNullOrBlank()) return out
+        }
+        val cmd = command.trim().lowercase()
+        return when {
+            cmd.contains("uppercase") || cmd.contains("all caps") -> selected.uppercase()
+            cmd.contains("lowercase") -> selected.lowercase()
+            cmd.contains("single line") || cmd.contains("one line") -> selected.split(Regex("\\s+")).joinToString(" ")
+            else -> null
+        }
     }
 }

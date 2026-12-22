@@ -8,7 +8,10 @@ use audio::analyze_pcm16;
 use dictionary::CustomDictionary;
 use intent::parse_intent_batch;
 use model::{build_gemma_cleanup_prompt, default_model_catalog};
-use pipeline::{process_transcript_with_context, FillerLevel, WritingStyle};
+use pipeline::{
+    apply_edit_command, is_whisper_hallucination, process_transcript_with_context, FillerLevel,
+    WritingStyle,
+};
 
 pub fn parse_intent_json(input: &str) -> String {
     serde_json::to_string(&parse_intent_batch(input))
@@ -41,6 +44,19 @@ pub fn gemma_prompt(style_id: &str, raw_text: &str, custom_terms_json: &str) -> 
 pub fn analyze_audio_json(samples: &[i16], threshold_dbfs: f32) -> String {
     let metrics = analyze_pcm16(samples, threshold_dbfs);
     serde_json::to_string(&metrics).unwrap_or_else(|_| "{}".to_string())
+}
+
+pub fn is_hallucination(text: &str, no_speech_prob: f32) -> bool {
+    let prob = if no_speech_prob >= 0.0 {
+        Some(no_speech_prob)
+    } else {
+        None
+    };
+    is_whisper_hallucination(text, prob)
+}
+
+pub fn offline_edit(selected: &str, command: &str) -> String {
+    apply_edit_command(selected, command).unwrap_or_default()
 }
 
 #[cfg(target_os = "android")]
@@ -134,6 +150,33 @@ mod jni_bridge {
     ) -> jstring {
         let text = read_str(&mut env, utterance);
         return_str(&env, parse_intent_json(&text))
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_fluentflow_app_core_NativeBridge_nativeIsHallucination<'a>(
+        mut env: JNIEnv<'a>,
+        _class: JClass<'a>,
+        text: JString<'a>,
+        no_speech_prob: jfloat,
+    ) -> jni::sys::jboolean {
+        let raw = read_str(&mut env, text);
+        if is_hallucination(&raw, no_speech_prob) {
+            1
+        } else {
+            0
+        }
+    }
+
+    #[no_mangle]
+    pub extern "system" fn Java_com_fluentflow_app_core_NativeBridge_nativeApplyOfflineEdit<'a>(
+        mut env: JNIEnv<'a>,
+        _class: JClass<'a>,
+        selected: JString<'a>,
+        command: JString<'a>,
+    ) -> jstring {
+        let sel = read_str(&mut env, selected);
+        let cmd = read_str(&mut env, command);
+        return_str(&env, offline_edit(&sel, &cmd))
     }
 }
 
@@ -301,5 +344,46 @@ mod tests {
         let bat = parse_intent_batch("what's my battery");
         assert!(bat.matched);
         assert_eq!(bat.actions[0].action, "battery_status");
+    }
+
+    #[test]
+    fn filters_whisper_hallucinations_and_subtitle_credits() {
+        // Exact subtitle credits dropped even without no_speech_prob
+        assert!(is_whisper_hallucination("Subtitles by the Amara.org community", None));
+        assert!(is_whisper_hallucination("Untertitel im Auftrag des ZDF, 2021", None));
+        assert!(is_whisper_hallucination("Субтитры сделал DimaTorzok", None));
+        // Mentioning subtitles in normal speech stays intact
+        assert!(!is_whisper_hallucination("Can you turn on the subtitles by the menu?", None));
+        // Stock phrases require no_speech_prob >= 0.1
+        assert!(!is_whisper_hallucination("Thank you", None));
+        assert!(!is_whisper_hallucination("Thank you", Some(0.02)));
+        assert!(is_whisper_hallucination("Thank you", Some(0.45)));
+        assert!(is_whisper_hallucination("Thank you for watching.", Some(0.15)));
+    }
+
+    #[test]
+    fn multilingual_self_corrections_and_offline_edit_mode() {
+        let dict = CustomDictionary::default();
+        let res = process_transcript(
+            "meet on Thursday no actually Friday",
+            WritingStyle::Clean,
+            FillerLevel::Balanced,
+            &dict,
+        );
+        assert_eq!(res.polished_text, "Meet on Friday.");
+
+        assert_eq!(
+            apply_edit_command("hello world", "make it uppercase").as_deref(),
+            Some("HELLO WORLD")
+        );
+        assert_eq!(
+            apply_edit_command("Ship core. Test APK.", "turn into bullets").as_deref(),
+            Some("• Ship core\n• Test APK")
+        );
+        assert_eq!(
+            apply_edit_command("line one\n  line two", "single line").as_deref(),
+            Some("line one line two")
+        );
+        assert!(apply_edit_command("hello", "translate to klingon").is_none());
     }
 }

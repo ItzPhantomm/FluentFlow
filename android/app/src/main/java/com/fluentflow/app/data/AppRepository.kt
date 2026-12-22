@@ -14,7 +14,15 @@ data class ClipItem(
     val polished: String,
     val styleId: String,
     val createdAt: Long,
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val cleanupOutcome: String = "ok"
+)
+
+data class PaperDraft(
+    val id: String,
+    val title: String,
+    val body: String,
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 data class FlowStats(
@@ -51,7 +59,14 @@ data class AppPrefs(
     val groqApiKey: String = "",
     val themeMode: String = "brand",
     val autoFallbackEngine: Boolean = true,
-    val perAppStyles: Map<String, String> = defaultPerAppStyles()
+    val perAppStyles: Map<String, String> = defaultPerAppStyles(),
+    val lockToOriginalField: Boolean = true,
+    val contextAwareCleanup: Boolean = false,
+    val editModeEnabled: Boolean = true,
+    val preserveExactWording: Boolean = false,
+    val transcriptionTimeoutSec: Int = 25,
+    val postProcessingTimeoutSec: Int = 25,
+    val lastRetainedText: String = ""
 )
 
 fun defaultPerAppStyles(): Map<String, String> = mapOf(
@@ -87,7 +102,14 @@ class AppRepository(context: Context) {
         groqApiKey = store.getString("groq_api_key", "") ?: "",
         themeMode = store.getString("theme_mode", "brand") ?: "brand",
         autoFallbackEngine = store.getBoolean("auto_fallback_engine", true),
-        perAppStyles = loadPerAppStyles()
+        perAppStyles = loadPerAppStyles(),
+        lockToOriginalField = store.getBoolean("lock_original_field", true),
+        contextAwareCleanup = store.getBoolean("context_aware_cleanup", false),
+        editModeEnabled = store.getBoolean("edit_mode_enabled", true),
+        preserveExactWording = store.getBoolean("preserve_exact_wording", false),
+        transcriptionTimeoutSec = store.getInt("stt_timeout_sec", 25).coerceIn(10, 120),
+        postProcessingTimeoutSec = store.getInt("llm_timeout_sec", 25).coerceIn(10, 120),
+        lastRetainedText = store.getString("last_retained_text", "") ?: ""
     )
 
     private fun loadPerAppStyles(): Map<String, String> {
@@ -137,7 +159,48 @@ class AppRepository(context: Context) {
             .putString("theme_mode", prefs.themeMode)
             .putBoolean("auto_fallback_engine", prefs.autoFallbackEngine)
             .putString("per_app_styles", encodePerAppStyles(prefs.perAppStyles))
+            .putBoolean("lock_original_field", prefs.lockToOriginalField)
+            .putBoolean("context_aware_cleanup", prefs.contextAwareCleanup)
+            .putBoolean("edit_mode_enabled", prefs.editModeEnabled)
+            .putBoolean("preserve_exact_wording", prefs.preserveExactWording)
+            .putInt("stt_timeout_sec", prefs.transcriptionTimeoutSec.coerceIn(10, 120))
+            .putInt("llm_timeout_sec", prefs.postProcessingTimeoutSec.coerceIn(10, 120))
+            .putString("last_retained_text", prefs.lastRetainedText)
             .apply()
+    }
+
+    fun saveLastRetainedText(text: String) {
+        store.edit().putString("last_retained_text", text).apply()
+    }
+
+    fun loadPaperDrafts(): List<PaperDraft> {
+        val raw = store.getString("paper_drafts", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { idx ->
+                val o = arr.getJSONObject(idx)
+                PaperDraft(
+                    id = o.optString("id", UUID.randomUUID().toString()),
+                    title = o.optString("title", "Untitled draft"),
+                    body = o.optString("body", ""),
+                    updatedAt = o.optLong("ts", 0L)
+                )
+            }
+        }.getOrElse { emptyList() }
+    }
+
+    fun savePaperDrafts(drafts: List<PaperDraft>) {
+        val arr = JSONArray()
+        drafts.take(100).forEach { d ->
+            arr.put(
+                JSONObject()
+                    .put("id", d.id)
+                    .put("title", d.title)
+                    .put("body", d.body)
+                    .put("ts", d.updatedAt)
+            )
+        }
+        store.edit().putString("paper_drafts", arr.toString()).apply()
     }
 
     fun loadStats(): FlowStats = FlowStats(
@@ -291,7 +354,8 @@ class AppRepository(context: Context) {
                     polished = o.optString("polished"),
                     styleId = o.optString("style", "clean"),
                     createdAt = o.optLong("ts", 0L),
-                    pinned = o.optBoolean("pin", false)
+                    pinned = o.optBoolean("pin", false),
+                    cleanupOutcome = o.optString("outcome", "ok")
                 )
             }
         }.getOrElse { emptyList() }
@@ -383,6 +447,7 @@ class AppRepository(context: Context) {
                     .put("style", c.styleId)
                     .put("ts", c.createdAt)
                     .put("pin", c.pinned)
+                    .put("outcome", c.cleanupOutcome)
             )
         }
         store.edit().putString("clips", arr.toString()).apply()

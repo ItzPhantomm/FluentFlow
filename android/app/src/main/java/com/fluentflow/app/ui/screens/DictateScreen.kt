@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -70,7 +72,12 @@ fun DictateScreen(
     onToggleListen: () -> Unit,
     onCopy: (String) -> Unit,
     onSaveClip: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    exactWording: Boolean = false,
+    onToggleExactWording: () -> Unit = {},
+    lastRetainedText: String = "",
+    onPasteAgain: () -> Unit = {},
+    onOpenPaper: () -> Unit = {}
 ) {
     var showRaw by remember { mutableStateOf(false) }
 
@@ -90,7 +97,14 @@ fun DictateScreen(
                 FluentBrandMark(28.dp)
                 Text("FluentFlow", style = MaterialTheme.typography.headlineSmall)
             }
-            OfflineStatusPill(label = offlineLabel, latencyMicros = output.latencyMicros)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AssistChip(
+                    onClick = onOpenPaper,
+                    label = { Text("Paper") },
+                    leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                )
+                OfflineStatusPill(label = offlineLabel, latencyMicros = output.latencyMicros)
+            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -237,9 +251,21 @@ fun DictateScreen(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            FilterChip(
+                selected = exactWording,
+                onClick = onToggleExactWording,
+                label = { Text("Exact") }
+            )
+            if (lastRetainedText.isNotBlank()) {
+                AssistChip(
+                    onClick = onPasteAgain,
+                    label = { Text("Paste again") },
+                    leadingIcon = { Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                )
+            }
             WritingStyleCatalog.forEach { item ->
                 FilterChip(
-                    selected = activeStyle == item.id,
+                    selected = !exactWording && activeStyle == item.id,
                     onClick = { onStyleSelect(item.id) },
                     label = { Text(item.label) }
                 )

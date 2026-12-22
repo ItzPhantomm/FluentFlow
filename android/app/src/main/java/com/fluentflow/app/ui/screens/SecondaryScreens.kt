@@ -307,9 +307,15 @@ fun HistoryScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    "${clip.styleId} · ${fmt.format(Date(clip.createdAt))}",
+                                    buildString {
+                                        append(clip.styleId)
+                                        if (clip.cleanupOutcome == "edited") append(" · EDITED")
+                                        else if (clip.cleanupOutcome == "raw_fallback") append(" · RAW")
+                                        append(" · ${fmt.format(Date(clip.createdAt))}")
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (clip.cleanupOutcome == "edited") MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Row {
                                     IconButton(onClick = { onPin(clip.id) }) {
@@ -1069,6 +1075,111 @@ fun SettingsScreen(
                     checked = prefs.autoFallbackEngine,
                     onCheckedChange = { onPrefsChange(prefs.copy(autoFallbackEngine = it)) }
                 )
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Context & Safety (v4.0)", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Simple controls inspired by notype — safer pasting, Edit Mode, and smarter cleanup.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Lock to original field", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "If you switch apps while speaking, saves text instead of pasting into the wrong chat.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.lockToOriginalField,
+                            onCheckedChange = { onPrefsChange(prefs.copy(lockToOriginalField = it)) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Edit Mode (select + speak)", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Highlight text in any app, tap the pill (Amber ring), and say how to rewrite it.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.editModeEnabled,
+                            onCheckedChange = { onPrefsChange(prefs.copy(editModeEnabled = it)) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Context-aware spelling", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Reads nearby text (never passwords) so names and terms spell right. Never saved.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.contextAwareCleanup,
+                            onCheckedChange = { onPrefsChange(prefs.copy(contextAwareCleanup = it)) }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Exact wording", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Keeps every word verbatim without filler cleanup.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.preserveExactWording,
+                            onCheckedChange = { onPrefsChange(prefs.copy(preserveExactWording = it)) }
+                        )
+                    }
+                    Text("Request timeout (slow local models)", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(25 to "25s", 45 to "45s", 90 to "90s", 120 to "120s").forEach { (sec, label) ->
+                            FilterChip(
+                                selected = prefs.postProcessingTimeoutSec == sec,
+                                onClick = {
+                                    onPrefsChange(
+                                        prefs.copy(
+                                            transcriptionTimeoutSec = sec,
+                                            postProcessingTimeoutSec = sec
+                                        )
+                                    )
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
             }
         }
 
