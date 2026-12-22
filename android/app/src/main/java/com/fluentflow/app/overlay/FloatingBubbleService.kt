@@ -543,6 +543,10 @@ class FloatingBubbleService : Service() {
         val terms = repo.loadTerms().map { it.replacement }
         activeSnapshot = FluentAccessibilityService.instance?.captureTargetSnapshot(includeNearbyContext = prefs.contextAwareCleanup)
         editModeActive = prefs.editModeEnabled && (activeSnapshot?.hasSelection == true)
+        if (editModeActive && repo.shouldShowEditModeHint()) {
+            repo.markEditModeHintShown()
+            Toast.makeText(this, "Edit Mode — say how to rewrite", Toast.LENGTH_SHORT).show()
+        }
         updateBubbleState(BubbleState.LISTENING)
         when (prefs.speechEngine) {
             "vps" -> cloudStt.start(RemoteSttProvider.VPS, prefs.vpsEndpointUrl, prefs.apiKey, prefs.pauseSeconds, prefs.speechLanguage)

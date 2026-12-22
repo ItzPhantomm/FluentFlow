@@ -173,6 +173,12 @@ class AppRepository(context: Context) {
         store.edit().putString("last_retained_text", text).apply()
     }
 
+    fun shouldShowEditModeHint(): Boolean = !store.getBoolean("edit_mode_hint_shown", false)
+
+    fun markEditModeHintShown() {
+        store.edit().putBoolean("edit_mode_hint_shown", true).apply()
+    }
+
     fun loadPaperDrafts(): List<PaperDraft> {
         val raw = store.getString("paper_drafts", null) ?: return emptyList()
         return runCatching {

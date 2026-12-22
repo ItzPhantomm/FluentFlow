@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -59,7 +60,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -436,20 +439,50 @@ fun SettingsScreen(
         )
     }
 
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Models & System", style = MaterialTheme.typography.headlineSmall)
+            Text("Settings", style = MaterialTheme.typography.headlineSmall)
             Text(
                 if (nativeLoaded) "Rust core v$engineVersion active · MediaPipe GenAI ready"
                 else "Fallback JVM core active",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "Bubble" to 2,
+                    "Speech" to 3,
+                    "Theme" to 5,
+                    "Smart Paste" to 12,
+                    "Backups" to 14,
+                    "Updates" to 15
+                ).forEach { (label, targetIdx) ->
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            scope.launch { listState.animateScrollToItem(targetIdx) }
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
         }
 
         // System-wide Floating Bubble & Accessibility Auto-Paste Card
@@ -461,7 +494,7 @@ fun SettingsScreen(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Floating Bubble & Auto-Insert", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Works over WhatsApp, Gmail, Discord, Chrome, and any text box — just like Wispr Flow.",
+                        "Works over WhatsApp, Gmail, Discord, Chrome, and any text box.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
