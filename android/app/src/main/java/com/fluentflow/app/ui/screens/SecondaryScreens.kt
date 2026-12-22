@@ -34,6 +34,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -1087,6 +1089,7 @@ fun SettingsScreen(
         }
 
         item {
+            var expanded by remember { mutableStateOf(true) }
             val activeCount = listOf(
                 prefs.lockToOriginalField,
                 prefs.editModeEnabled,
@@ -1109,21 +1112,31 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Context & Safety (v4.0)", style = MaterialTheme.typography.titleMedium)
-                        AnimatedContent(
-                            targetState = activeCount,
-                            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
-                            label = "safetyCount"
-                        ) { count ->
-                            Text(
-                                "$count active",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                        Text("Smart Paste & Edit Mode", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AnimatedContent(
+                                targetState = activeCount,
+                                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
+                                label = "safetyCount"
+                            ) { count ->
+                                Text(
+                                    "$count active",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(32.dp)) {
+                                Icon(
+                                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (expanded) "Collapse" else "Expand"
+                                )
+                            }
                         }
                     }
+                    AnimatedVisibility(visible = expanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Simple controls inspired by notype — safer pasting, Edit Mode, and smarter cleanup.",
+                        "Keep text in the right chat, rewrite selected words by voice.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1214,6 +1227,8 @@ fun SettingsScreen(
                                 },
                                 label = { Text(label) }
                             )
+                        }
+                    }
                         }
                     }
                 }

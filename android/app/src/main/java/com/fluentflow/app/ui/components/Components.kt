@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
@@ -92,7 +93,7 @@ fun FluentBrandMark(size: Dp = 28.dp) {
 }
 
 @Composable
-fun OfflineStatusPill(label: String, latencyMicros: Long) {
+fun OfflineStatusPill(label: String, latencyMicros: Long, isCloud: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(99.dp),
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
@@ -103,8 +104,8 @@ fun OfflineStatusPill(label: String, latencyMicros: Long) {
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Lock,
-                contentDescription = null,
+                imageVector = if (isCloud) Icons.Rounded.Cloud else Icons.Rounded.Lock,
+                contentDescription = if (isCloud) "Cloud engine" else "On-device engine",
                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(13.dp)
             )

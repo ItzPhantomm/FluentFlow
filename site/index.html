@@ -45,7 +45,7 @@
         </svg>
         <span>FluentFlow</span>
       </div>
-      <span class="badge">v4.0.1 · Paper &amp; Motion Polish</span>
+      <span class="badge">v4.0.2 · UX Polish</span>
     </header>
     <section class="hero">
       <div class="hero-mark">
@@ -59,7 +59,7 @@
       <h1>Context &amp; Craft.<br/>Zero drift dictation.</h1>
       <p class="lead">A major update inspired by notype: Edit Mode (highlight text + speak to rewrite), Original-Field Lock with read-back verification, multilingual Whisper subtitle-credit filtering, LLM 429 cooldown tracking, and the new Paper drafting desk.</p>
       <div class="cta-row">
-        <a class="cta" href="/FluentFlow-v4.0.1.apk" download="FluentFlow-v4.0.1.apk">
+        <a class="cta" href="/FluentFlow-v4.0.2.apk" download="FluentFlow-v4.0.2.apk">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download APK (40.3 MB)
         </a>
@@ -70,22 +70,23 @@
       </div>
     </section>
     <section class="section">
-      <h2>What's fixed in v4.0.1</h2>
+      <h2>What's polished in v4.0.2</h2>
       <ul class="notes">
-        <li><strong>Clean Header &amp; Better Paper Placement:</strong> Moved the <strong>Paper</strong> button out of the crowded top bar into the card's bottom action row beside <strong>Copy</strong> and <strong>Save</strong>, and locked the status pill to a single line (<code>maxLines = 1</code>).</li>
-        <li><strong>Tab Switching Fixed in Paper Mode:</strong> Tapping <strong>Dictate</strong>, <strong>Flow</strong>, <strong>Words</strong>, <strong>History</strong>, or <strong>Models</strong> while in Paper now cleanly dismisses Paper and switches tabs immediately.</li>
-        <li><strong>60 FPS Motion Across New Features:</strong> Smooth slide+fade open/close for <strong>Paper</strong>, directional list↔editor transitions, animated draft cards, breathing mic FAB while listening, expanding <strong>Paste again</strong> chip, and live animated active counter on <strong>Context &amp; Safety</strong>.</li>
+        <li><strong>Honest Privacy Status Icon:</strong> Shows a <strong>Cloud</strong> icon when using Groq, Cloudflare, or VPS Whisper, and a <strong>Lock</strong> icon when running locally on-device.</li>
+        <li><strong>Clearer Navigation:</strong> Renamed the <code>Models</code> tab to <strong>Settings</strong> so beginners immediately know where to find speech engines, themes, permissions, and updates.</li>
+        <li><strong>Collapsible Smart Paste &amp; Edit Mode Card:</strong> Removed the hardcoded version tag from the card title (now <strong>Smart Paste &amp; Edit Mode</strong>) and added a smooth expand/collapse toggle with live active counter.</li>
+        <li><strong>Paper Copy Confirmation:</strong> Copying Markdown in <strong>Paper</strong> now shows a quick confirmation toast.</li>
       </ul>
       <div class="hash-box">
-        <span id="sha">SHA-256: f8c0269f3fd38668a7ea2c98b11c09cb61e2c9ee978f4a0851ba32af762da255</span>
+        <span id="sha">SHA-256: 05bad735afac22a29f0f6ce232a1137cd299b7304fbd28efb933a389a20cbb01</span>
         <button class="copy-btn" type="button" onclick="copyHash(this)">Copy</button>
       </div>
     </section>
-    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v4.0.1</footer>
+    <footer>Built with Rust + whisper.cpp + Jetpack Compose · FluentFlow v4.0.2</footer>
   </main>
   <script>
     function copyHash(btn) {
-      navigator.clipboard.writeText("f8c0269f3fd38668a7ea2c98b11c09cb61e2c9ee978f4a0851ba32af762da255").then(() => {
+      navigator.clipboard.writeText("05bad735afac22a29f0f6ce232a1137cd299b7304fbd28efb933a389a20cbb01").then(() => {
         btn.textContent = "Copied";
         setTimeout(() => { btn.textContent = "Copy"; }, 1600);
       });

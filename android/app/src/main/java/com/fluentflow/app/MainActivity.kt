@@ -639,6 +639,7 @@ private fun FluentFlowRoot(
         )
     }
 
+    val isCloudEngine = prefs.speechEngine in setOf("vps", "cloudflare", "groq")
     val activeLabel = when {
         prefs.speechEngine == "vps" -> "VPS Whisper"
         prefs.speechEngine == "cloudflare" -> "Cloudflare"
@@ -767,7 +768,7 @@ private fun FluentFlowRoot(
                     selected = tab == 4,
                     onClick = { showPaper = false; tab = 4 },
                     icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
-                    label = { Text("Models") }
+                    label = { Text("Settings") }
                 )
             }
         }
@@ -821,7 +822,8 @@ private fun FluentFlowRoot(
                             val retained = repo.loadPrefs().lastRetainedText
                             if (retained.isNotBlank()) copyText(retained)
                         },
-                        onOpenPaper = { showPaper = true }
+                        onOpenPaper = { showPaper = true },
+                        isCloudEngine = isCloudEngine
                     )
                     1 -> FlowScreen(
                         messages = flowMessages,

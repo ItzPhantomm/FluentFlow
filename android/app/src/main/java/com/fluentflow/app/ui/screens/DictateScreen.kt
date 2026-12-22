@@ -79,7 +79,8 @@ fun DictateScreen(
     onToggleExactWording: () -> Unit = {},
     lastRetainedText: String = "",
     onPasteAgain: () -> Unit = {},
-    onOpenPaper: () -> Unit = {}
+    onOpenPaper: () -> Unit = {},
+    isCloudEngine: Boolean = false
 ) {
     var showRaw by remember { mutableStateOf(false) }
 
@@ -99,7 +100,7 @@ fun DictateScreen(
                 FluentBrandMark(28.dp)
                 Text("FluentFlow", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
             }
-            OfflineStatusPill(label = offlineLabel, latencyMicros = output.latencyMicros)
+            OfflineStatusPill(label = offlineLabel, latencyMicros = output.latencyMicros, isCloud = isCloudEngine)
         }
 
         Spacer(Modifier.height(14.dp))

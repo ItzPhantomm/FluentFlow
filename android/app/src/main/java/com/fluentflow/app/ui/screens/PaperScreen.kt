@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -232,6 +233,7 @@ fun PaperScreen(
                             if (text.isNotBlank()) {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 cm.setPrimaryClip(ClipData.newPlainText("FluentFlow Paper", text))
+                                Toast.makeText(context, "Copied Markdown", Toast.LENGTH_SHORT).show()
                             }
                         }) {
                             Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Markdown")
