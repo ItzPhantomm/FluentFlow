@@ -112,7 +112,9 @@ fun OfflineStatusPill(label: String, latencyMicros: Long) {
             Text(
                 text = "$label$suffix",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }

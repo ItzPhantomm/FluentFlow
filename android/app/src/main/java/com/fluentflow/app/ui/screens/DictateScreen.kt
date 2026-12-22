@@ -3,9 +3,11 @@ package com.fluentflow.app.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
@@ -95,16 +97,9 @@ fun DictateScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FluentBrandMark(28.dp)
-                Text("FluentFlow", style = MaterialTheme.typography.headlineSmall)
+                Text("FluentFlow", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AssistChip(
-                    onClick = onOpenPaper,
-                    label = { Text("Paper") },
-                    leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                )
-                OfflineStatusPill(label = offlineLabel, latencyMicros = output.latencyMicros)
-            }
+            OfflineStatusPill(label = offlineLabel, latencyMicros = output.latencyMicros)
         }
 
         Spacer(Modifier.height(14.dp))
@@ -223,7 +218,10 @@ fun DictateScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         FilledTonalButton(
                             onClick = { onCopy(displayedText) },
                             enabled = displayedText.isNotBlank()
@@ -232,6 +230,13 @@ fun DictateScreen(
                             Spacer(Modifier.size(6.dp))
                             Text("Copy")
                         }
+                        AssistChip(
+                            onClick = onOpenPaper,
+                            label = { Text("Paper") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        )
                         IconButton(onClick = onSaveClip, enabled = displayedText.isNotBlank()) {
                             Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Save to history")
                         }
@@ -256,7 +261,11 @@ fun DictateScreen(
                 onClick = onToggleExactWording,
                 label = { Text("Exact") }
             )
-            if (lastRetainedText.isNotBlank()) {
+            AnimatedVisibility(
+                visible = lastRetainedText.isNotBlank(),
+                enter = expandHorizontally(tween(220)) + fadeIn(tween(180)),
+                exit = shrinkHorizontally(tween(180)) + fadeOut(tween(140))
+            ) {
                 AssistChip(
                     onClick = onPasteAgain,
                     label = { Text("Paste again") },

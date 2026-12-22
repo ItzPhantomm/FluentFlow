@@ -4,6 +4,21 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,7 +76,8 @@ import java.util.UUID
 
 /**
  * Paper — minimal, distraction-free dictation & Markdown drafting desk.
- * Inspired by notype's Typewriter, built natively in FluentFlow's Cobalt/Cyan aesthetic.
+ * Inspired by notype's Typewriter, built natively in FluentFlow's Cobalt/Cyan aesthetic
+ * with purposeful, 60 FPS motion.
  */
 @Composable
 fun PaperScreen(
@@ -79,6 +96,22 @@ fun PaperScreen(
     var lastConsumedText by remember { mutableStateOf(latestDictatedText) }
 
     val activeDraft = drafts.firstOrNull { it.id == activeId }
+
+    val fabBg by animateColorAsState(
+        targetValue = if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "paperFabColor"
+    )
+    val pulseTransition = rememberInfiniteTransition(label = "paperMicPulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(650, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "paperMicScale"
+    )
 
     fun updateDraft(id: String, title: String? = null, body: String? = null) {
         val updated = drafts.map { d ->
@@ -105,7 +138,6 @@ fun PaperScreen(
         activeId = fresh.id
     }
 
-    // Append newly completed dictation directly into the active draft
     LaunchedEffect(latestDictatedText) {
         if (latestDictatedText.isNotBlank() && latestDictatedText != lastConsumedText && activeDraft != null) {
             lastConsumedText = latestDictatedText
@@ -121,22 +153,35 @@ fun PaperScreen(
 
     Scaffold(
         floatingActionButton = {
-            if (activeDraft != null) {
-                FloatingActionButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleDictation()
-                    },
-                    containerColor = if (listening) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                ) {
-                    Icon(
-                        if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                        contentDescription = if (listening) "Stop dictating" else "Dictate into draft"
-                    )
-                }
-            } else {
-                FloatingActionButton(onClick = ::createDraft) {
-                    Icon(Icons.Rounded.Add, contentDescription = "New draft")
+            AnimatedContent(
+                targetState = activeDraft != null,
+                transitionSpec = { (scaleIn(tween(180)) + fadeIn(tween(160))) togetherWith (scaleOut(tween(140)) + fadeOut(tween(120))) },
+                label = "paperFabMode"
+            ) { inEditor ->
+                if (inEditor) {
+                    FloatingActionButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleDictation()
+                        },
+                        containerColor = fabBg,
+                        modifier = Modifier.scale(if (listening) pulseScale else 1f)
+                    ) {
+                        AnimatedContent(
+                            targetState = listening,
+                            transitionSpec = { (scaleIn(tween(160)) + fadeIn(tween(140))) togetherWith (scaleOut(tween(120)) + fadeOut(tween(100))) },
+                            label = "paperMicIcon"
+                        ) { isRec ->
+                            Icon(
+                                if (isRec) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                                contentDescription = if (isRec) "Stop dictating" else "Dictate into draft"
+                            )
+                        }
+                    }
+                } else {
+                    FloatingActionButton(onClick = ::createDraft) {
+                        Icon(Icons.Rounded.Add, contentDescription = "New draft")
+                    }
                 }
             }
         }
@@ -159,11 +204,17 @@ fun PaperScreen(
                     }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
-                    Text(
-                        if (activeDraft != null) "Paper" else "Paper Drafts",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    AnimatedContent(
+                        targetState = if (activeDraft != null) "Paper" else "Paper Drafts",
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                        label = "paperTitle"
+                    ) { title ->
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
                 Row {
                     if (activeDraft != null) {
@@ -209,148 +260,174 @@ fun PaperScreen(
                 }
             }
 
-            if (activeDraft == null) {
-                if (drafts.isEmpty()) {
-                    Spacer(Modifier.height(48.dp))
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            Icons.Rounded.Description,
-                            contentDescription = null,
-                            modifier = Modifier.size(44.dp),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text("Your quiet drafting desk", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Tap + to start a draft, then hit the mic to write by voice. Everything saves locally as Markdown.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(drafts, key = { it.id }) { d ->
-                            Card(
-                                onClick = { activeId = d.id },
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+            AnimatedContent(
+                targetState = activeDraft?.id,
+                transitionSpec = {
+                    val enteringEditor = targetState != null
+                    val enter = slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) {
+                        if (enteringEditor) it / 6 else -it / 6
+                    } + fadeIn(tween(180))
+                    val exit = slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) {
+                        if (enteringEditor) -it / 8 else it / 8
+                    } + fadeOut(tween(140))
+                    enter togetherWith exit
+                },
+                modifier = Modifier.weight(1f),
+                label = "paperContent"
+            ) { draftId ->
+                val current = drafts.firstOrNull { it.id == draftId }
+                if (current == null) {
+                    if (drafts.isEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(top = 56.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                Icons.Rounded.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(44.dp),
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text("Your quiet drafting desk", style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Tap + to start a draft, then hit the mic to write by voice. Everything saves locally as Markdown.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize().padding(top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(drafts, key = { it.id }) { d ->
+                                Card(
+                                    onClick = { activeId = d.id },
+                                    modifier = Modifier.animateItem(),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            d.title.ifBlank { "Untitled draft" },
-                                            style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            d.body.ifBlank { "Empty draft" }.take(90),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            fmt.format(Date(d.updatedAt)),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                                        )
-                                    }
-                                    IconButton(onClick = {
-                                        onSaveDrafts(drafts.filterNot { it.id == d.id })
-                                    }) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete draft")
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                d.title.ifBlank { "Untitled draft" },
+                                                style = MaterialTheme.typography.titleMedium,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                d.body.ifBlank { "Empty draft" }.take(90),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2
+                                            )
+                                            Spacer(Modifier.height(2.dp))
+                                            Text(
+                                                fmt.format(Date(d.updatedAt)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                                            )
+                                        }
+                                        IconButton(onClick = {
+                                            onSaveDrafts(drafts.filterNot { it.id == d.id })
+                                        }) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = "Delete draft")
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-            } else {
-                // Distraction-free formatting chip strip
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val chips = listOf(
-                        "H1" to "\n# ",
-                        "Bullet" to "\n- ",
-                        "Task" to "\n- [ ] ",
-                        "Quote" to "\n> ",
-                        "Code" to "\n```\n\n```\n",
-                        "Date" to " ${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())} "
-                    )
-                    chips.forEach { (label, snippet) ->
-                        AssistChip(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                updateDraft(activeDraft.id, body = activeDraft.body + snippet)
-                            },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp
-                ) {
-                    Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-                        OutlinedTextField(
-                            value = activeDraft.title,
-                            onValueChange = { updateDraft(activeDraft.id, title = it) },
-                            placeholder = { Text("Draft title") },
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = activeDraft.body,
-                            onValueChange = { updateDraft(activeDraft.id, body = it) },
-                            placeholder = {
-                                Text(
-                                    if (listening) "Listening… speak naturally"
-                                    else "Start typing or tap the mic button to dictate here."
-                                )
-                            },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f)
-                            ),
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .weight(1f)
-                        )
-                        val wordCount = activeDraft.body.trim().split(Regex("\\s+")).count { it.isNotBlank() }
-                        Text(
-                            "$wordCount words · auto-saved locally",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val chips = listOf(
+                                "H1" to "\n# ",
+                                "Bullet" to "\n- ",
+                                "Task" to "\n- [ ] ",
+                                "Quote" to "\n> ",
+                                "Code" to "\n```\n\n```\n",
+                                "Date" to " ${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())} "
+                            )
+                            chips.forEach { (label, snippet) ->
+                                AssistChip(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        updateDraft(current.id, body = current.body + snippet)
+                                    },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+                                OutlinedTextField(
+                                    value = current.title,
+                                    onValueChange = { updateDraft(current.id, title = it) },
+                                    placeholder = { Text("Draft title") },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f),
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = current.body,
+                                    onValueChange = { updateDraft(current.id, body = it) },
+                                    placeholder = {
+                                        Text(
+                                            if (listening) "Listening… speak naturally"
+                                            else "Start typing or tap the mic button to dictate here."
+                                        )
+                                    },
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f),
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                )
+                                val wordCount = current.body.trim().split(Regex("\\s+")).count { it.isNotBlank() }
+                                AnimatedContent(
+                                    targetState = wordCount,
+                                    transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
+                                    label = "paperWordCount"
+                                ) { count ->
+                                    Text(
+                                        "$count words · auto-saved locally",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
                     }
                 }
-                Spacer(Modifier.height(14.dp))
             }
         }
     }

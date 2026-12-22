@@ -15,11 +15,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -737,31 +741,31 @@ private fun FluentFlowRoot(
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == 0,
-                    onClick = { tab = 0 },
+                    onClick = { showPaper = false; tab = 0 },
                     icon = { Icon(Icons.Rounded.Mic, contentDescription = null) },
                     label = { Text("Dictate") }
                 )
                 NavigationBarItem(
                     selected = tab == 1,
-                    onClick = { tab = 1 },
+                    onClick = { showPaper = false; tab = 1 },
                     icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
                     label = { Text("Flow") }
                 )
                 NavigationBarItem(
                     selected = tab == 2,
-                    onClick = { tab = 2 },
+                    onClick = { showPaper = false; tab = 2 },
                     icon = { Icon(Icons.Rounded.Book, contentDescription = null) },
                     label = { Text("Words") }
                 )
                 NavigationBarItem(
                     selected = tab == 3,
-                    onClick = { tab = 3 },
+                    onClick = { showPaper = false; tab = 3 },
                     icon = { Icon(Icons.Rounded.History, contentDescription = null) },
                     label = { Text("History") }
                 )
                 NavigationBarItem(
                     selected = tab == 4,
-                    onClick = { tab = 4 },
+                    onClick = { showPaper = false; tab = 4 },
                     icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
                     label = { Text("Models") }
                 )
@@ -995,7 +999,17 @@ private fun FluentFlowRoot(
                         onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
                     )
                 }
-                if (showPaper) {
+                AnimatedVisibility(
+                    visible = showPaper && activeTab == 0,
+                    enter = slideInVertically(
+                        animationSpec = tween(260, easing = FastOutSlowInEasing),
+                        initialOffsetY = { it / 7 }
+                    ) + fadeIn(tween(200)),
+                    exit = slideOutVertically(
+                        animationSpec = tween(200, easing = FastOutSlowInEasing),
+                        targetOffsetY = { it / 7 }
+                    ) + fadeOut(tween(150))
+                ) {
                     PaperScreen(
                         drafts = paperDrafts,
                         listening = listening,

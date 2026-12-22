@@ -12,8 +12,8 @@ android {
         applicationId = "com.fluentflow.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "4.0.0"
+        versionCode = 27
+        versionName = "4.0.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
