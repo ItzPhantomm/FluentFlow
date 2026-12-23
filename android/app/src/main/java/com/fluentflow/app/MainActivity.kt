@@ -82,6 +82,7 @@ import com.fluentflow.app.ui.screens.PaperScreen
 import com.fluentflow.app.ui.screens.SettingsScreen
 import com.fluentflow.app.ui.components.StartupSplash
 import com.fluentflow.app.ui.components.UpdateDialog
+import com.fluentflow.app.ui.components.WelcomeDialog
 import com.fluentflow.app.ui.screens.OnboardingScreen
 import com.fluentflow.app.ui.theme.FluentFlowTheme
 import com.fluentflow.app.update.AppUpdater
@@ -180,6 +181,9 @@ private fun FluentFlowRoot(
     val allPermissionsReady = micGranted && overlayEnabled && accessibilityEnabled
     var showOnboarding by remember {
         mutableStateOf(!prefs.onboardingDone && !allPermissionsReady)
+    }
+    var showWelcomeDialog by remember {
+        mutableStateOf(prefs.showWelcomePopup && !(!prefs.onboardingDone && !allPermissionsReady))
     }
 
     var availableRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
@@ -1022,6 +1026,16 @@ private fun FluentFlowRoot(
                         },
                         onToggleDictation = ::toggleMic,
                         onClose = { showPaper = false }
+                    )
+                }
+                if (showWelcomeDialog && !showOnboarding && availableRelease == null) {
+                    WelcomeDialog(
+                        onDismiss = { showWelcomeDialog = false },
+                        onDisableForever = {
+                            prefs = prefs.copy(showWelcomePopup = false)
+                            repo.savePrefs(prefs)
+                            showWelcomeDialog = false
+                        }
                     )
                 }
             }

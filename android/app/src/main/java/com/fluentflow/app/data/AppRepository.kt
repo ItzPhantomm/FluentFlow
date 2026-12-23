@@ -66,7 +66,8 @@ data class AppPrefs(
     val preserveExactWording: Boolean = false,
     val transcriptionTimeoutSec: Int = 25,
     val postProcessingTimeoutSec: Int = 25,
-    val lastRetainedText: String = ""
+    val lastRetainedText: String = "",
+    val showWelcomePopup: Boolean = true
 )
 
 fun defaultPerAppStyles(): Map<String, String> = mapOf(
@@ -109,7 +110,8 @@ class AppRepository(context: Context) {
         preserveExactWording = store.getBoolean("preserve_exact_wording", false),
         transcriptionTimeoutSec = store.getInt("stt_timeout_sec", 25).coerceIn(10, 120),
         postProcessingTimeoutSec = store.getInt("llm_timeout_sec", 25).coerceIn(10, 120),
-        lastRetainedText = store.getString("last_retained_text", "") ?: ""
+        lastRetainedText = store.getString("last_retained_text", "") ?: "",
+        showWelcomePopup = store.getBoolean("show_welcome_popup", true)
     )
 
     private fun loadPerAppStyles(): Map<String, String> {
@@ -166,6 +168,7 @@ class AppRepository(context: Context) {
             .putInt("stt_timeout_sec", prefs.transcriptionTimeoutSec.coerceIn(10, 120))
             .putInt("llm_timeout_sec", prefs.postProcessingTimeoutSec.coerceIn(10, 120))
             .putString("last_retained_text", prefs.lastRetainedText)
+            .putBoolean("show_welcome_popup", prefs.showWelcomePopup)
             .apply()
     }
 

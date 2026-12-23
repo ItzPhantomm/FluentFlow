@@ -7,13 +7,25 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColor
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +53,10 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -467,12 +482,12 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(
-                    "Bubble" to 2,
-                    "Speech" to 3,
-                    "Theme" to 5,
-                    "Smart Paste" to 12,
-                    "Backups" to 14,
-                    "Updates" to 15
+                    "Bubble" to 4,
+                    "Speech" to 5,
+                    "Theme" to 7,
+                    "Smart Paste" to 14,
+                    "Backups" to 16,
+                    "Updates" to 17
                 ).forEach { (label, targetIdx) ->
                     FilterChip(
                         selected = false,
@@ -480,6 +495,163 @@ fun SettingsScreen(
                             scope.launch { listState.animateScrollToItem(targetIdx) }
                         },
                         label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        // Material 3 Expressive: About the developer / Star the repo card
+        item {
+            val shift = rememberInfiniteTransition(label = "starCardShift")
+            val cobaltA by shift.animateColor(
+                initialValue = Color(0xFF1B6EF3),
+                targetValue = Color(0xFF1D4ED8),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(3600, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "cobaltA"
+            )
+            val cobaltB by shift.animateColor(
+                initialValue = Color(0xFF1E40AF),
+                targetValue = Color(0xFF2563EB),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(3600, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "cobaltB"
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Brush.linearGradient(listOf(cobaltA, cobaltB)))
+                    .clickable {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ItzPhantomm/FluentFlow"))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(intent) }
+                    }
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "About the developer · Complexity",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "Open GitHub",
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = "FluentFlow by ItzPhantomm",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Free, open source, and built for fast everyday dictation on Android.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    androidx.compose.material3.Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = Color.White.copy(alpha = 0.18f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Star,
+                                contentDescription = null,
+                                tint = Color(0xFFFDE047),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Star the repo",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Material 3 Expressive: Share FluentFlow with friends button (distinct shape & calm teal shift)
+        item {
+            val shareShift = rememberInfiniteTransition(label = "shareBtnShift")
+            val tealA by shareShift.animateColor(
+                initialValue = Color(0xFF0F766E),
+                targetValue = Color(0xFF0E7490),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(3900, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "tealA"
+            )
+            val tealB by shareShift.animateColor(
+                initialValue = Color(0xFF115E59),
+                targetValue = Color(0xFF0369A1),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(3900, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "tealB"
+            )
+            val shareShape = RoundedCornerShape(
+                topStart = 24.dp,
+                topEnd = 10.dp,
+                bottomStart = 10.dp,
+                bottomEnd = 24.dp
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shareShape)
+                    .background(Brush.horizontalGradient(listOf(tealA, tealB)))
+                    .clickable {
+                        val shareText = "I've been using FluentFlow for fast voice dictation on Android (free & open source). Grab it on Orion Store: https://rookieenough.github.io/Orion-Data/app/?id=fluentflow"
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(send, "Share FluentFlow"))
+                        }
+                    }
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Share,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = "Share FluentFlow with friends!",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
                     )
                 }
             }
@@ -1398,6 +1570,24 @@ fun SettingsScreen(
                         ) {
                             Text("Setup wizard")
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Show welcome popup on startup", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "Displays the thank-you message when you open FluentFlow.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = prefs.showWelcomePopup,
+                            onCheckedChange = { onPrefsChange(prefs.copy(showWelcomePopup = it)) }
+                        )
                     }
                     AnimatedVisibility(visible = updateStatus.isNotBlank()) {
                         Text(
