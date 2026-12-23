@@ -590,10 +590,10 @@ fun SettingsScreen(
             }
         }
 
-        // Material 3 Expressive: Share FluentFlow with friends button (distinct shape & calm teal shift)
+        // Material 3 Expressive: Share FluentFlow + LazyFlow (side-by-side, 1:1 matching style)
         item {
-            val shareShift = rememberInfiniteTransition(label = "shareBtnShift")
-            val tealA by shareShift.animateColor(
+            val actionShift = rememberInfiniteTransition(label = "expressiveRowShift")
+            val tealA by actionShift.animateColor(
                 initialValue = Color(0xFF0F766E),
                 targetValue = Color(0xFF0E7490),
                 animationSpec = infiniteRepeatable(
@@ -602,7 +602,7 @@ fun SettingsScreen(
                 ),
                 label = "tealA"
             )
-            val tealB by shareShift.animateColor(
+            val tealB by actionShift.animateColor(
                 initialValue = Color(0xFF115E59),
                 targetValue = Color(0xFF0369A1),
                 animationSpec = infiniteRepeatable(
@@ -611,48 +611,119 @@ fun SettingsScreen(
                 ),
                 label = "tealB"
             )
-            val shareShape = RoundedCornerShape(
+            val indigoA by actionShift.animateColor(
+                initialValue = Color(0xFF4338CA),
+                targetValue = Color(0xFF5B21B6),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(4200, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "indigoA"
+            )
+            val indigoB by actionShift.animateColor(
+                initialValue = Color(0xFF3730A3),
+                targetValue = Color(0xFF6D28D9),
+                animationSpec = infiniteRepeatable(
+                    animation = tween(4200, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "indigoB"
+            )
+            val cardShape = RoundedCornerShape(
                 topStart = 24.dp,
                 topEnd = 10.dp,
                 bottomStart = 10.dp,
                 bottomEnd = 24.dp
             )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shareShape)
-                    .background(Brush.horizontalGradient(listOf(tealA, tealB)))
-                    .clickable {
-                        val shareText = "I've been using FluentFlow for fast voice dictation on Android (free & open source). Grab it on Orion Store: https://rookieenough.github.io/Orion-Data/app/?id=fluentflow"
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .height(64.dp)
+                        .clip(cardShape)
+                        .background(Brush.horizontalGradient(listOf(tealA, tealB)))
+                        .clickable {
+                            val shareText = "I've been using FluentFlow for fast voice dictation on Android (free & open source). Grab it on Orion Store: https://rookieenough.github.io/Orion-Data/app/?id=fluentflow"
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching {
+                                context.startActivity(Intent.createChooser(send, "Share FluentFlow"))
+                            }
                         }
-                        runCatching {
-                            context.startActivity(Intent.createChooser(send, "Share FluentFlow"))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Share,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.size(7.dp))
+                        Text(
+                            text = "Share FluentFlow\nwith friends!",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 2
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                        .clip(cardShape)
+                        .background(Brush.horizontalGradient(listOf(indigoA, indigoB)))
+                        .clickable {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://rookieenough.github.io/Orion-Data/app/?id=lazy")
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            runCatching { context.startActivity(intent) }
+                        }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "Other apps",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "LazyFlow",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                            Icon(
+                                Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "Open LazyFlow on Orion Store",
+                                tint = Color.White.copy(alpha = 0.9f),
+                                modifier = Modifier.size(13.dp)
+                            )
                         }
                     }
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Share,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text = "Share FluentFlow with friends!",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
-                    )
                 }
             }
         }
