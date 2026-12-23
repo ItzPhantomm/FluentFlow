@@ -18,3 +18,4 @@ branding/exports/
 .DS_Store
 *.swp
 local.properties
+__pycache__/
