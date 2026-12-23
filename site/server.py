@@ -20,6 +20,22 @@ MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB max clip
 
 mimetypes.add_type("application/vnd.android.package-archive", ".apk")
 _concurrency_sem = threading.Semaphore(2)
+_rate_lock = threading.Lock()
+_rate_hits: dict[str, list[float]] = {}
+RATE_WINDOW_SEC = 60.0
+RATE_MAX_REQ = int(os.environ.get("RATE_MAX_REQ", "40"))
+
+
+def _check_rate_limit(ip: str) -> bool:
+    now = time.monotonic()
+    with _rate_lock:
+        recent = [t for t in _rate_hits.get(ip, []) if now - t < RATE_WINDOW_SEC]
+        if len(recent) >= RATE_MAX_REQ:
+            _rate_hits[ip] = recent
+            return False
+        recent.append(now)
+        _rate_hits[ip] = recent
+        return True
 
 
 def _load_api_key() -> str:
@@ -93,7 +109,8 @@ class FluentFlowHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path.split("?", 1)[0] == "/api/health":
+        route = self.path.split("?", 1)[0]
+        if route == "/api/health":
             ready = os.path.isfile(WHISPER_BIN) and os.path.isfile(WHISPER_MODEL)
             self._send_json(200, {
                 "ok": ready,
@@ -103,11 +120,20 @@ class FluentFlowHandler(http.server.SimpleHTTPRequestHandler):
                 "threads": int(WHISPER_THREADS),
             })
             return
-        super().do_GET()
+        # Restrict static serving strictly to index.html and .apk files (never expose server.py or dotfiles)
+        if route in ("/", "/index.html") or (route.startswith("/") and "/" not in route[1:] and route.endswith(".apk")):
+            super().do_GET()
+            return
+        self._send_json(404, {"error": "Not found"})
 
     def do_POST(self):
         if self.path.split("?", 1)[0] != "/api/transcribe":
             self._send_json(404, {"error": "Not found"})
+            return
+
+        client_ip = self.headers.get("CF-Connecting-IP", self.client_address[0]).strip()
+        if not _check_rate_limit(client_ip):
+            self._send_json(429, {"error": "Rate limit exceeded. Try again shortly."})
             return
 
         provided = self.headers.get("X-App-Key", "").strip()

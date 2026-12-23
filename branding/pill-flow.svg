@@ -56,7 +56,7 @@
   <g transform="translate(274, 36)">
     <rect width="178" height="58" rx="29" fill="#EFF6FF" stroke="#1B6EF3" stroke-width="2.5"/>
     <circle cx="48" cy="29" r="11" fill="none" stroke="#BFDBFE" stroke-width="3"/>
-    <path class="spin" d="M48 18 A11 11 0 0 1 59 29" fill="none" stroke="#1B6EF3" stroke-width="3" stroke-linecap="round"/>
+    <circle class="spin" cx="48" cy="29" r="11" fill="none" stroke="#1B6EF3" stroke-width="3" stroke-linecap="round" stroke-dasharray="18 52"/>
     <text x="74" y="33.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#1E40AF">Cleaning…</text>
     <text x="89" y="88" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#E2E8F0">Rust cleanup</text>
     <text x="89" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#8FA3C2">Fillers &amp; hallucinations cut</text>

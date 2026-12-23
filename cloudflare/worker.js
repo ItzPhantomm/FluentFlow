@@ -3,6 +3,17 @@
 // with automatic fallback to @cf/openai/whisper if needed.
 // Set secret before use: wrangler secret put APP_API_KEY
 
+function timingSafeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const enc = new TextEncoder();
+  const ba = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ba.byteLength !== bb.byteLength) return false;
+  let diff = 0;
+  for (let i = 0; i < ba.byteLength; i++) diff |= ba[i] ^ bb[i];
+  return diff === 0;
+}
+
 function bytesToBase64(bytes) {
   let binary = "";
   const chunk = 0x8000;
@@ -28,7 +39,7 @@ export default {
 
     const expected = env.APP_API_KEY || "";
     const provided = request.headers.get("X-App-Key") || "";
-    if (!expected || provided !== expected) {
+    if (!expected || !timingSafeEqual(provided, expected)) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 

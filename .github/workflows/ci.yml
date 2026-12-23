@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  rust-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run Rust core unit tests
+        working-directory: rust/fluentflow-core
+        run: cargo test
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for accidental secrets
+        run: |
+          if grep -rnE "trycloudflare|notforyo5|ff_[a-f0-9]{20,}|nvapi-[a-zA-Z0-9]{10,}|AIza[a-zA-Z0-9]{20,}|hf_[a-zA-Z0-9]{20,}" . --exclude-dir=.git --exclude-dir=target --exclude-dir=dist; then
+            echo "::error::Potential secret found in repository!"
+            exit 1
+          fi
+          echo "Secret scan clean."
